@@ -1,0 +1,11 @@
+{
+  "name": "create-content-factory",
+  "version": "0.1.0",
+  "description": "Scaffold a local Markdown workspace for source-backed social drafts, human review and performance tracking.",
+  "bin": {"create-content-factory": "bin/create.cjs"},
+  "engines": {"node": ">=18"},
+  "files": ["bin/create.cjs"],
+  "keywords": ["content", "creator", "markdown", "social-media", "cli"],
+  "license": "MIT",
+  "scripts": {"test": "node --test test.cjs"}
+}
