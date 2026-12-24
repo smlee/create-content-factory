@@ -43,19 +43,19 @@ const browse = url => env.BROWSER === 'none' ? undefined : inWsl() ? start('/mnt
 // Windows shows its own permission window. Nothing changes unless the person says yes there.
 const letIn = fix => start('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe', ['-NoProfile', '-Command', `Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile','-EncodedCommand','${Buffer.from(fix, 'utf16le').toString('base64')}'`])
 async function open(root, port) {
-  const net = await require('../app/server.cjs').start(root, port ? {port, exact: true} : {}), code = net.code.slice(0, 3) + ' ' + net.code.slice(3), other = () => `http://${net.ip}:${net.port}`
+  const net = await require('../app/server.cjs').start(root, port ? {port, exact: true} : {}), code = () => net.code.slice(0, 3) + ' ' + net.code.slice(3), other = () => `http://${net.ip}:${net.port}`
   if (!stdin.isTTY || !stdout.isTTY) {
-    await net.check(); console.log(`Your dashboard is running\nThis computer  ${net.local}\nYour network   ${net.state === 'offline' ? 'Not connected' : other()}\nCode           ${code}`)
+    await net.check(); console.log(`Your dashboard is running\nThis computer  ${net.local}\nYour network   ${net.state === 'offline' ? 'Not connected' : other()}\nCode           ${code()}`)
     if (net.state === 'closed') console.log(`\nOther devices can't reach it yet, because Windows isn't passing them through to WSL. Run this once in PowerShell as an administrator:\n${net.fix}`)
     const stop = () => net.stop().then(() => process.exit()); process.on('SIGINT', stop); process.on('SIGTERM', stop); return
   }
   let at = 0, busy = '', timer, stopped = false
-  const opts = () => [...(net.state === 'closed' ? ['Let other devices in'] : []), 'Open it in your browser', 'Stop the dashboard']
+  const opts = () => [...(net.state === 'closed' ? ['Let other devices in'] : []), 'Open it in your browser', ...(net.devices ? ['Sign out other devices'] : []), 'Stop the dashboard']
   const draw = () => {
     if (stopped) return; const w = room(), {L, p, gap, para, h, opt} = block(w), o = opts(); at = Math.min(at, o.length - 1)
     h('Your dashboard is running', 'Keep this window open.'); p(['This computer  ', 's'], [net.local, 'b'])
     p(['Your network   ', 's'], [{checking: 'Checking', offline: 'Not connected'}[net.state] || other(), net.state === 'open' ? 'b' : ''])
-    if (net.state === 'open') { p(['Code           ', 's'], [code, 'b']); gap(); para('Open the network address on your phone, then type the code once.') }
+    if (net.state === 'open') { p(['Code           ', 's'], [code(), 'b']); gap(); para('Open the network address on your phone, then type the code. Each device only needs it once.') }
     if (net.state === 'closed') { gap(); para('Other devices can’t reach it yet. Windows has to let them through to WSL, and it will ask for your permission.') }
     gap(); if (busy) { para(busy, 'b'); gap() } o.forEach((x, i) => opt(i === at, x)); frame({body: L, keys: '↑↓ move  Enter choose  Ctrl C stop'})
   }
@@ -66,6 +66,7 @@ async function open(root, port) {
     const o = opts(); if (k.ctrl && k.name === 'c') return stop(); if (k.name === 'up' || k.name === 'down') { at = (at + (k.name === 'up' ? -1 : 1) + o.length) % o.length; return draw() }
     if (k.name !== 'return' || busy === 'Waiting for Windows.') return; const x = o[at]
     if (x === 'Stop the dashboard') return stop(); if (x === 'Open it in your browser') return void browse(net.local)
+    if (x === 'Sign out other devices') { net.signOut(); at = 0; busy = 'Signed out. Other devices need the new code.'; return draw() }
     busy = 'Waiting for Windows.'; draw(); await letIn(net.fix); busy = ''; await check(); if (net.state === 'closed') { busy = 'It’s still blocked. If you said no, choose it again.'; draw() }
   })
   browse(net.local); check()

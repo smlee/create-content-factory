@@ -15,7 +15,7 @@ cd my-content
 npx create-content-factory open
 ```
 
-The terminal shows two addresses: one for this computer, and one for a phone or another computer on your network. Other devices type the code from the terminal once. The code changes each time you start the dashboard. The connection isn't encrypted, so use the network address only on a network you trust.
+The terminal shows two addresses: one for this computer, and one for a phone or another computer on your network. Other devices type the code from the terminal once and stay signed in. The code for new devices changes each time you start the dashboard. The connection isn't encrypted, so use the network address only on a network you trust.
 
 On Windows with WSL, other devices can't reach the dashboard until Windows lets them through. Choose **Let other devices in** and Windows asks for permission. You may need to do it again after a restart.
 

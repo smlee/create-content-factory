@@ -291,14 +291,19 @@ const reach = (ip, port, id) => new Promise(ok => { const r = http.get({host: ip
 
 /* ---------- the server ---------- */
 async function start(root, {port = 4747, exact = false} = {}) {
-  const W = workspace(path.resolve(root)), code = String(crypto.randomInt(1e6)).padStart(6, '0'), me = crypto.randomUUID(), devices = new Set()
+  const W = workspace(path.resolve(root)), me = crypto.randomUUID(), newCode = () => String(crypto.randomInt(1e6)).padStart(6, '0'), YEAR = 31536000
+  // A device types the code once and stays signed in for a year, through restarts. Only fingerprints are kept, so the file can't be used to get in.
+  const file = path.join(path.resolve(root), 'devices.json'), print = id => crypto.createHash('sha256').update(id).digest('hex')
+  let code = newCode(), devices = {}; try { devices = JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch {}
+  const known = id => Date.now() - devices[print(id)] < YEAR * 1000
+  const keep = d => { devices = Object.fromEntries(Object.entries(d).filter(([, at]) => Date.now() - at < YEAR * 1000)); fs.writeFileSync(file + '.new', JSON.stringify(devices, null, 1), {mode: 0o600}); fs.renameSync(file + '.new', file) }
   let misses = []
   const HEAD = {'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'cross-origin-resource-policy': 'same-origin', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
   const loop = a => /^(::1|(::ffff:)?127\.)/.test(a || '')
   const hostOf = req => { try { return new URL('http://' + req.headers.host).hostname } catch { return '' } }
   // This computer needs no code. Anything that arrives another way does, including through a tunnel or proxy.
   const here = req => loop(req.socket.remoteAddress) && ['localhost', '127.0.0.1', '[::1]'].includes(hostOf(req)) && !req.headers['x-forwarded-for'] && !req.headers.forwarded
-  const cookie = `cf${port}`, allowed = req => here(req) || devices.has(new RegExp(`(?:^|; )cf\\d+=([\\w-]+)`).exec(req.headers.cookie || '')?.[1])
+  const cookie = `cf${port}`, allowed = req => here(req) || [...(req.headers.cookie || '').matchAll(/(?:^|; )cf\d+=([\w-]+)/g)].some(m => known(m[1]))
   const send = (res, status, body, head = {}) => { res.writeHead(status, {...HEAD, 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...head}); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) }
   const body = req => new Promise((ok, bad) => { let t = ''; req.setEncoding('utf8'); req.on('data', d => { t += d; if (t.length > 1e6) { bad(new Refused('That is too long.')); req.destroy() } }); req.on('end', () => { try { ok(t ? JSON.parse(t) : {}) } catch { bad(new Refused('That request can’t be read.')) } }) })
   // Changes happen one at a time, so two devices can't overwrite each other.
@@ -331,7 +336,7 @@ async function start(root, {port = 4747, exact = false} = {}) {
       misses = misses.filter(t => Date.now() - t < 6e4); if (misses.length >= 5) return send(res, 429, {error: 'Too many tries. Wait a minute.'})
       const given = String((await body(req)).code || '').replace(/\D/g, '')
       if (given !== code) { misses.push(Date.now()); return send(res, 401, {error: 'That’s not the code. Check the terminal.'}) }
-      const id = crypto.randomBytes(24).toString('base64url'); devices.add(id); return send(res, 200, {}, {'set-cookie': `${cookie}=${id}; HttpOnly; SameSite=Strict; Path=/`})
+      const id = crypto.randomBytes(24).toString('base64url'); keep({...devices, [print(id)]: Date.now()}); return send(res, 200, {}, {'set-cookie': `${cookie}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${YEAR}`})
     }
     if (!allowed(req)) return send(res, 401, {error: 'Type the code shown in the terminal.'})
     if (p === '/upload') return send(res, 200, {...await W.upload(req, u.searchParams), state: await turn(() => W.state())})
@@ -344,7 +349,7 @@ async function start(root, {port = 4747, exact = false} = {}) {
   server.requestTimeout = 0
   for (let i = 0; ; i++) try { await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '0.0.0.0', () => { server.off('error', bad); ok() }) }); break } catch (e) { if (e.code !== 'EADDRINUSE' || exact || i > 9) throw e.code === 'EADDRINUSE' ? Error(`Port ${port} is already in use.`) : e; port++ }
   port = server.address().port
-  const net = {port, code, local: `http://localhost:${port}`, ip: '', state: 'checking', fix: ''}
+  const net = {port, get code() { return code }, get devices() { return Object.keys(devices).length }, local: `http://localhost:${port}`, ip: '', state: 'checking', fix: ''}
   // Looks again each time it's called, because Wi-Fi changes and a fix may have just been made.
   net.check = async () => {
     const {ip, inside} = await network(); net.ip = ip
@@ -353,6 +358,8 @@ async function start(root, {port = 4747, exact = false} = {}) {
     else { net.state = await reach(ip, port, me) ? 'open' : 'closed'; net.fix = `netsh interface portproxy add v4tov4 listenaddress=${ip} listenport=${port} connectaddress=${inside} connectport=${port}; if (-not (Get-NetFirewallRule -DisplayName "Content Factory ${port}" -ErrorAction SilentlyContinue)) { New-NetFirewallRule -DisplayName "Content Factory ${port}" -Direction Inbound -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet -Action Allow }` }
     return net
   }
+  // The code changes too, so a device that was signed out can't use the old one.
+  net.signOut = () => { keep({}); code = newCode() }
   net.stop = () => new Promise(ok => { W.stop(); server.close(ok); server.closeAllConnections?.() })
   return net
 }

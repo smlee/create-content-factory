@@ -1,10 +1,10 @@
 {
   "name": "create-content-factory",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A local dashboard and AI routine for social posts: research, drafts in your voice, independent review and results. You do the posting.",
   "bin": {"create-content-factory": "bin/create.cjs"},
   "engines": {"node": ">=18"},
-  "files": ["bin", "app", "skill", "docs", "!skill/test.cjs", "!app/test.cjs"],
+  "files": ["bin", "app", "skill", "docs", "CHANGELOG.md", "!skill/test.cjs", "!app/test.cjs"],
   "keywords": ["content", "creator", "markdown", "social-media", "cli"],
   "license": "MIT",
   "repository": {"type": "git", "url": "git+https://github.com/smlee/create-content-factory.git"},

@@ -14,6 +14,7 @@ Everything is plain text. The dashboard and the commands use the same files.
 | `lessons.md` | What your edits have in common. `[x]` is in use, `[ ]` is waiting, `[-]` is turned down |
 | `notes.json` | Which notes were read, and the stories found |
 | `dashboard.json` | Topics, ratings, colors and approvals |
+| `devices.json` | Which devices are signed in to the dashboard |
 | `media/` | Pictures and videos you added |
 | `daily/DATE.md` | The day's report and drafts |
 | `results.csv` | Numbers for each post |

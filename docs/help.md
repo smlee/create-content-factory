@@ -11,7 +11,7 @@ It never posts, replies, messages or follows. It has no access to your social ac
 ## Who can open the dashboard
 
 - The computer it runs on, without a code.
-- Any other device that types the code. Five wrong tries pause it for a minute, and stopping the dashboard signs every device out.
+- Any other device that types the code. It only needs the code once, and stays signed in for a year, even after a restart. If the computer's network address changes, the device needs the code again. Five wrong tries pause it for a minute. Choose **Sign out other devices** in the terminal to sign them all out.
 
 A device with the code can read and change everything in the dashboard, and start work that uses your AI. The connection is plain `http`, so someone on the same network could read it. Don't use the network address on public Wi-Fi, and don't forward the port to the internet.
 

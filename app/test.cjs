@@ -24,6 +24,14 @@ test('only this computer gets in without a code, and a code is guessed at most f
   const r = await say(n.code.slice(0, 3) + ' ' + n.code.slice(3)); assert.equal(r.status, 200); assert.match(r.cookie, /HttpOnly; SameSite=Strict/); assert.equal((await raw(n.port, {host: at, cookie: r.cookie.split(';')[0]})).status, 200)
   for (let i = 0; i < 5; i++) assert.equal((await say(wrong)).status, 401); assert.equal((await say(n.code)).status, 429); raw.body = ''
 })
+test('a device types the code once, stays signed in after a restart, and can be signed out', async t => {
+  const {root} = await open(t), {start} = require('./server.cjs'), file = path.join(root, 'devices.json'), get = (n, cookie) => raw(n.port, {host: `192.168.1.5:${n.port}`, cookie}).then(r => r.status)
+  let n = await start(root, {port: 0}); t.after(() => n.stop()); raw.body = JSON.stringify({code: n.code}); const set = (await raw(n.port, {host: `192.168.1.5:${n.port}`, 'x-content-factory': '1'}, '/code', 'POST')).cookie, c = set.split(';')[0]; raw.body = ''
+  assert.match(set, /Max-Age=31536000/); assert.doesNotMatch(fs.readFileSync(file, 'utf8'), new RegExp(c.split('=')[1])); if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  await n.stop(); n = await start(root, {port: 0}); assert.equal(await get(n, c), 200); assert.equal(await get(n, 'cf1=other; ' + c), 200); assert.equal(await get(n, 'cf1=other'), 401)
+  const was = n.code; n.signOut(); assert.equal(n.devices, 0); assert.notEqual(n.code, was); assert.equal(await get(n, c), 401); await n.stop(); n = await start(root, {port: 0}); assert.equal(await get(n, c), 401)
+  const old = Object.fromEntries([[require('node:crypto').createHash('sha256').update(c.split('=')[1]).digest('hex'), Date.now() - 366 * 864e5]]); await n.stop(); fs.writeFileSync(file, JSON.stringify(old)); n = await start(root, {port: 0}); assert.equal(await get(n, c), 401)
+})
 test('another website cannot change anything', async t => {
   const {n, post, read} = await open(t); assert.equal((await raw(n.port, {host: `localhost:${n.port}`}, '/story', 'POST')).status, 403); assert.equal((await post('story', {text: 'x'}, {origin: 'http://evil.example'})).status, 403); assert.doesNotMatch(read('stories.md'), /- x/); assert.equal((await post('constructor')).status, 404)
 })

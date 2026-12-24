@@ -11,5 +11,6 @@ Content Factory helps one person post well on X, LinkedIn and Threads. An AI you
 | [Notes and numbers](notes-and-numbers.md) | Connect a notes folder, or let your X numbers fill in |
 | [Settings, files and commands](reference.md) | Look something up |
 | [Privacy and help](help.md) | See what leaves your computer, or fix a problem |
+| [Changelog](../CHANGELOG.md) | See what changed in each version |
 
 Moving from another system, or want an AI to set it up for you? Point your AI at [skill/setup.md](../skill/setup.md).
