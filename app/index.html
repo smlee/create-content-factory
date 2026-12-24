@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Factory</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23ffc21a'/%3E%3Cpath transform='translate(8 7) scale(.65)' d='M3 6h34l-7 8H3zm0 11h26l-7 8H3zm0 11h18l-7 8H3z'/%3E%3C/svg%3E">
+<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css"></head><body>
+<a class="skip" href="#main">Skip to the content</a>
+<header id="top">
+ <a class="brand" href="#today" aria-label="Content Factory, go to Today"><svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true" fill="currentColor"><path d="M3 6h34l-7 8H3zm0 11h26l-7 8H3zm0 11h18l-7 8H3z"/></svg><b>Content Factory</b></a>
+ <nav aria-label="Main"><a href="#today">Today</a><a href="#report">Report</a><a href="#library">Library</a><a href="#now">To do <span id="count"></span></a><a href="#results">Results</a></nav>
+ <div class="tools"><button id="find" class="q" aria-label="Search"><svg class="i" viewBox="0 0 20 20"><use href="#i-search"/></svg><span>Search</span><kbd>Ctrl K</kbd></button><button id="add" aria-label="Add a thought"><svg class="i" viewBox="0 0 20 20"><use href="#i-plus"/></svg><span>Add a thought</span></button><button id="menu" class="q" aria-label="Settings"><svg class="i" viewBox="0 0 20 20"><use href="#i-menu"/></svg></button></div>
+</header>
+<div id="fail" role="alert" hidden><span></span><button id="retry">Try again</button></div>
+<main id="main" tabindex="-1" aria-busy="true"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="mfile" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm" aria-label="Picture or video" hidden>
+<dialog id="dlg"></dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-search"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 5 5"/></g><g id="i-plus"><path d="M10 3v14M3 10h14"/></g><g id="i-menu"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2.2" class="k"/><circle cx="13" cy="14" r="2.2" class="k"/></g><g id="i-check"><path d="m3 10.5 4.5 4.5L17 5"/></g><g id="i-x"><path d="m4 4 12 12M16 4 4 16"/></g><g id="i-warn"><path d="M10 2.5 18.5 17h-17zM10 8v4M10 14.2v.6"/></g>
+</defs></svg>
+<noscript>Turn on JavaScript to use the dashboard.</noscript>
+<script src="/size.js"></script><script src="/app.js"></script></body></html>

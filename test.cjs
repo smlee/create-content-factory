@@ -22,7 +22,31 @@ test('custom channels, add a day and protect edits',()=>{
  assert.throws(()=>run('mine'))
  assert.ok(read(f).endsWith('manual edit'))
 })
+test('includes the skill, its setup guide and working settings',()=>{
+ run('full','--platforms','threads')
+ for(const f of ['stories.md','rejections.md','followers.csv','skill/SKILL.md','skill/setup.md','skill/jobs/draft.md'])assert.ok(read('full/'+f),f)
+ assert.ok(!fs.existsSync(path.join(cwd,'full/skill/test.cjs')))
+ assert.equal(JSON.parse(read('full/factory.json')).goal.platform,'threads')
+ const out=execFileSync(process.execPath,['skill/factory.cjs','today'],{cwd:path.join(cwd,'full'),encoding:'utf8'})
+ assert.match(out,/no start date/)
+})
+test('every file the guides link to exists',()=>{
+ const slug=h=>h.toLowerCase().replace(/[^\w\s-]/g,'').trim().replace(/\s/g,'-')
+ for(const f of ['README.md',...['skill','docs'].flatMap(d=>fs.readdirSync(path.join(__dirname,d)).filter(f=>f.endsWith('.md')).map(f=>d+'/'+f))])for(const [,l,h] of fs.readFileSync(path.join(__dirname,f),'utf8').matchAll(/\]\((?!http)([^)#]*)(?:#([^)]+))?\)/g)){
+  const to=l?path.join(__dirname,path.dirname(f),l):path.join(__dirname,f);assert.ok(fs.existsSync(to),f+' -> '+l)
+  if(h)assert.ok([...fs.readFileSync(to,'utf8').matchAll(/^#+ (.+)$/gm)].some(m=>slug(m[1])===h),f+' -> #'+h)
+ }
+})
 test('invalid inputs fail before writing',()=>{
  for(const args of [['--platforms','foo'],['--date','2026-02-29'],['--unknown']])assert.throws(()=>run('invalid',...args))
  assert.ok(!fs.existsSync(path.join(cwd,'invalid')))
+})
+test('setup answers land in the right files',()=>{
+ fs.writeFileSync(path.join(cwd,'p.md'),'One post.\n\nStill one.\n---\nTwo\n---\nThree\n')
+ const {posts}=require('./bin/terminal.cjs'),found=posts(path.join(cwd,'p.md'))
+ assert.deepEqual(found,['One post.\n\nStill one.','Two','Three'])
+ fs.writeFileSync(path.join(cwd,'n.md'),'1. a\nb\n2. c\n');assert.deepEqual(posts(path.join(cwd,'n.md')),['a\nb','c'])
+})
+test('opening a folder that is not a workspace says so',()=>{
+ assert.throws(()=>run('open','.'),e=>/No Content Factory in/.test(e.stderr))
 })

@@ -1,11 +1,13 @@
 {
   "name": "create-content-factory",
-  "version": "0.1.0",
-  "description": "Scaffold a local Markdown workspace for source-backed social drafts, human review and performance tracking.",
+  "version": "0.2.0",
+  "description": "A local dashboard and AI routine for social posts: research, drafts in your voice, independent review and results. You do the posting.",
   "bin": {"create-content-factory": "bin/create.cjs"},
   "engines": {"node": ">=18"},
-  "files": ["bin/create.cjs"],
+  "files": ["bin", "app", "skill", "docs", "!skill/test.cjs", "!app/test.cjs"],
   "keywords": ["content", "creator", "markdown", "social-media", "cli"],
   "license": "MIT",
-  "scripts": {"test": "node --test test.cjs"}
+  "repository": {"type": "git", "url": "git+https://github.com/smlee/create-content-factory.git"},
+  "homepage": "https://github.com/smlee/create-content-factory#readme",
+  "scripts": {"test": "node --test test.cjs skill/test.cjs app/test.cjs"}
 }

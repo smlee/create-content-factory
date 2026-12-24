@@ -1,0 +1,85 @@
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http')
+const {spawn, execFileSync} = require('node:child_process')
+// Each dashboard runs in its own process, the way people run it.
+const boot = `const {start}=require(${JSON.stringify(path.join(__dirname, 'server.cjs'))});start(process.argv[1],{port:0}).then(n=>{process.send(n);process.on('message',()=>n.stop().then(()=>process.exit()))})`
+const old = {x: 'VERDICT: PASS\nMUST: true yes, voice yes, clear yes, fits yes, new yes\nSTRENGTHS: opening yes, specific yes, payoff yes, reply no, theirs no\nAUTOMATIC: None'}, today = (() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-') })()
+const AI = `const p=process.argv[2];const job=/Write this morning/.test(p)?'research':/Decide whether this topic/.test(p)?'fit':/Write one post/.test(p)?'draft':/Choose what today/.test(p)?'pick':/Find true stories/.test(p)?'notes':/Review a post/.test(p)?'critic':/^Fix the post/m.test(p)?'revise':'judge';const P='## Post\\nfresh words\\n\\n## Facts used\\n- x';if(job==='judge'&&!p.includes('post.md'))process.exit(1);console.log({fit:'FIT',pick:'SUBJECT: Pricing\\nFROM: I raised my rate in March\\nTOPIC: The raise',draft:P,critic:'ok',notes:JSON.stringify({note:'note-1.md',quote:'The client called me at dinner on Friday',subject:'Clients'}),revise:P,judge:${JSON.stringify(old.x)}}[job])`
+async function open(t, cfg = {}, before = () => {}) {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-app-')), root = path.join(box, 'w'); execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'create.cjs'), root]); const ai = path.join(box, 'ai.cjs'); fs.writeFileSync(ai, AI)
+  const c = JSON.parse(fs.readFileSync(root + '/factory.json')); fs.writeFileSync(root + '/factory.json', JSON.stringify({...c, subjects: ['Pricing', 'Clients'], reader: 'r', goal: {...c.goal, start: today}, keepme: 1, ai: {order: ['one'], custom: {one: [process.execPath, ai, '{prompt}']}}, ...cfg}))
+  fs.writeFileSync(root + '/voice.md', '# My voice\n\n1. One is here.\n2. Two is here.\n3. Three is here.\n4.\n\nPersonal details to keep private:\nsecret\n'); fs.writeFileSync(root + '/stories.md', '# S\n\n- I raised my rate in March and two left\n'); before(root)
+  const p = spawn(process.execPath, ['-e', boot, root], {stdio: ['ignore', 'inherit', 'inherit', 'ipc']}), n = await new Promise((ok, bad) => { p.once('message', ok); p.once('exit', () => bad(Error('did not start'))) }); t.after(() => new Promise(ok => { p.once('exit', ok); p.send('stop') }))
+  const post = async (a, b = {}, h = {}) => { const r = await fetch(`${n.local}/${a}`, {method: 'POST', headers: {'x-content-factory': '1', ...h}, body: typeof b === 'string' || Buffer.isBuffer(b) ? b : JSON.stringify(b)}); return {status: r.status, ...await r.json()} }
+  const state = async () => (await fetch(n.local + '/state')).json(), read = f => fs.readFileSync(path.join(root, f), 'utf8')
+  const idle = async () => { for (let i = 0; i < 200; i++) { const s = await state(); if (!s.jobs.some(j => j.state !== 'failed')) return s; await new Promise(r => setTimeout(r, 50)) } throw Error('still working') }
+  return {root, n, post, state, read, idle}
+}
+const run = (root, id, {post = 'hello there', judge = old.x, topic = 'A topic', type, question} = {}) => { const d = path.join(root, 'runs', id), w = (f, t) => fs.writeFileSync(path.join(d, f), t); fs.mkdirSync(d + '/inputs', {recursive: true}); w('inputs/topic.md', topic); if (type) w('inputs/post-type.md', type); if (question) w('question.md', question); else { w('post.md', `## Post\n${post}\n\n## Facts used\n- x`); w('judge.md', judge) } return id }
+const raw = (port, headers, p = '/state', method = 'GET') => new Promise((ok, bad) => { const r = http.request({host: '127.0.0.1', port, path: p, method, headers}, s => { let t = ''; s.on('data', d => { t += d }); s.on('end', () => ok({status: s.statusCode, body: t, cookie: s.headers['set-cookie']?.[0]})) }); r.on('error', bad); if (method === 'POST') r.write(raw.body || '{}'); r.end() })
+
+test('only this computer gets in without a code, and a code is guessed at most five times', async t => {
+  const {n} = await open(t), at = `192.168.1.5:${n.port}`
+  assert.equal((await raw(n.port, {host: at})).status, 401); assert.equal((await raw(n.port, {host: `localhost:${n.port}`, 'x-forwarded-for': '1.2.3.4'})).status, 401); assert.equal((await raw(n.port, {host: 'evil.example'})).status, 421); assert.equal((await raw(n.port, {host: at}, '/')).status, 200)
+  const say = c => { raw.body = JSON.stringify({code: c}); return raw(n.port, {host: at, 'x-content-factory': '1'}, '/code', 'POST') }, wrong = n.code === '000000' ? '111111' : '000000'
+  const r = await say(n.code.slice(0, 3) + ' ' + n.code.slice(3)); assert.equal(r.status, 200); assert.match(r.cookie, /HttpOnly; SameSite=Strict/); assert.equal((await raw(n.port, {host: at, cookie: r.cookie.split(';')[0]})).status, 200)
+  for (let i = 0; i < 5; i++) assert.equal((await say(wrong)).status, 401); assert.equal((await say(n.code)).status, 429); raw.body = ''
+})
+test('another website cannot change anything', async t => {
+  const {n, post, read} = await open(t); assert.equal((await raw(n.port, {host: `localhost:${n.port}`}, '/story', 'POST')).status, 403); assert.equal((await post('story', {text: 'x'}, {origin: 'http://evil.example'})).status, 403); assert.doesNotMatch(read('stories.md'), /- x/); assert.equal((await post('constructor')).status, 404)
+})
+test('approve, edit, post and undo use the same files as the skill', async t => {
+  const id = `${today}-x-aaa`, {post, read, state} = await open(t, {}, r => run(r, id, {topic: 'SUBJECT: Pricing\nTOPIC: The raise'}))
+  assert.equal((await state()).drafts[0].subject, 'Pricing'); assert.match((await post('edit', {id, text: 'x'.repeat(281)})).undo, /-/); assert.match((await post('approve', {id})).error, /by 1/); await post('edit', {id, text: 'my words'}); assert.equal((await post('approve', {id})).state.drafts[0].status, 'ok')
+  assert.match((await post('posted', {id, url: 'https://www.linkedin.com/posts/x'})).error, /isn’t a X/)
+  const r = await post('posted', {id, url: 'https://x.com/me/status/2134424406957171073?s=20'}); assert.equal(r.state.drafts[0].status, 'posted'); const e = JSON.parse(read('examples.jsonl')); assert.equal(e.ai, 'hello there'); assert.equal(e.final, 'my words')
+  assert.equal((await post('undo', {id: r.undo})).state.drafts[0].status, 'ok'); assert.throws(() => read('examples.jsonl')); assert.equal((await post('undo', {id: r.undo})).status, 400)
+  const no = await post('reject', {id, reason: 'Too stiff'}); assert.match(read('rejections.md'), /Too stiff/); assert.equal(no.state.drafts[0].status, 'rejected'); await post('undo', {id: no.undo}); assert.doesNotMatch(read('rejections.md'), /Too stiff/)
+})
+test('undo never throws away a later change', async t => { const {post, root, read} = await open(t), r = await post('story', {text: 'one'}); fs.appendFileSync(root + '/stories.md', '- typed by hand\n'); assert.match((await post('undo', {id: r.undo})).error, /changed since/); assert.match(read('stories.md'), /one\n- typed by hand/) })
+test('an answer goes to stories and starts a new draft that replaces the old one', async t => {
+  const id = `${today}-x-aaa`, {post, read, idle} = await open(t, {}, r => run(r, id, {question: 'What did it cost?', type: 'Story'}))
+  assert.equal((await post('answer', {id, text: ' '})).status, 400); await post('answer', {id, text: 'Forty\ndollars'}); assert.match(read('stories.md'), /- Asked "What did it cost\?": Forty dollars/)
+  const s = await idle(); assert.deepEqual(s.jobs, []); assert.equal(s.drafts.length, 2); assert.equal(s.drafts[0].state, 'PASSED'); assert.equal(s.drafts[0].text, 'fresh words')
+})
+test('a topic is drafted with what the person knows, and stays linked', async t => {
+  const {post, idle, root} = await open(t), {id} = await post('topic', {title: 'How I quote', subject: 'Clients'}); await post('topicSave', {id, note: 'I say one number', ratings: [5, 5, 5, 5, 5, 5]}); await post('draft', {platform: 'threads', topic: id}); assert.match((await post('draft', {platform: 'threads', topic: id})).error, /already/)
+  const s = await idle(), d = s.drafts[0]; assert.equal(d.topicId, id); assert.equal(d.subject, 'Clients'); assert.match(fs.readFileSync(`${root}/runs/${d.id}/inputs/notes.md`, 'utf8'), /I say one number/); assert.ok(!fs.readdirSync(root).some(f => /^\.(notes|keep)/.test(f)))
+})
+test('drafting waits for real writing samples', async t => { const {post, read} = await open(t, {}, r => fs.writeFileSync(r + '/voice.md', '# My voice\n\n1.\n2.\n\nPersonal details to keep private:\n')); assert.match((await post('draft', {platform: 'x'})).error, /three posts/); for (const x of ['First. Yes.', 'Second\nline', 'Third']) await post('sample', {text: x}); assert.match(read('voice.md'), /1\. First\. Yes\.\n2\. Second\nline\n+3\. Third\n[\s\S]*Personal details/); assert.equal((await post('draft', {platform: 'x'})).status, 200) })
+test('a failed job says why and can be cleared', async t => { const {post, idle} = await open(t, {ai: {order: ['no'], custom: {no: ['not-a-real-ai', '{prompt}']}}}); await post('draft', {platform: 'x'}); const s = await idle(); assert.match(s.jobs[0].message, /isn't installed/); assert.deepEqual((await post('dismiss', {id: s.jobs[0].id})).state.jobs, []) })
+test('numbers go in by column name and come back with a comparison', async t => {
+  const id = n => ((BigInt(Date.now() - n * 864e5 - 1288834974657)) << 22n).toString(), {post, read} = await open(t, {}, r => fs.writeFileSync(r + '/results.csv', 'post_url,platform,views,hours_since_post,notes,account,published_at\n' + [7, 6, 5, 4, 3].map(n => `https://x.com/me/status/${id(n)},x,100,24,"A, b",me,`).join('\n')))
+  const r = await post('numbers', {url: `https://x.com/me/status/${id(1)}`, views: '1,250', replies: '3'}); assert.equal(r.state.posts[0].views, 1250); assert.equal(r.state.posts[0].times.n, 12.5); assert.match(read('results.csv'), /\nhttps:\/\/x\.com\/me\/status\/\d+,x,1250,24\.00,,me,2/)
+  assert.match((await post('numbers', {url: 'https://www.threads.com/@me/post/abc', views: '5'})).error, /when you posted/); assert.match((await post('numbers', {url: 'https://x.com/me/status/1', views: 'lots'})).error, /whole number/); assert.match((await post('numbers', {url: 'https://example.com/a', views: '1'})).error, /X, LinkedIn or Threads/)
+  assert.deepEqual((await post('followers', {counts: {x: '2,418', threads: ''}})).state.followers, {x: [[today, 2418]]})
+})
+test('a post without a link keeps its numbers and takes new ones', async t => {
+  const {post, state, read} = await open(t, {}, r => fs.writeFileSync(r + '/results.csv', 'platform,account,post_url,published_at,hours_since_post,views,impressions,follows,notes\nlinkedin,me,linkedin-ranking,2026-12-21T12:00:00Z,6,,146,,I ranked first. Day known\nlinkedin,me,linkedin-ranking,2026-12-21T12:00:00Z,,,6097,7,I ranked first. Day known\nlinkedin,me,linkedin-old,,,,95,,Notebook. Date unknown'))
+  const [a, b] = (await state()).posts; assert.deepEqual([a.title, a.views, a.follows, a.times, b.title, b.at], ['I ranked first', 6097, 7, null, 'Notebook', null])
+  assert.match((await post('numbers', {url: 'linkedin-old', views: '99'})).error, /when you posted/); assert.match((await post('numbers', {url: 'linkedin-new', views: '1'})).error, /./)
+  const r = await post('numbers', {url: 'linkedin-ranking', views: '6200'}); assert.equal(r.state.posts.length, 2); assert.match(read('results.csv'), /\nlinkedin,me,linkedin-ranking,2026-12-21T12:00:00\.000Z,/)
+})
+test('settings keep everything else in factory.json', async t => {
+  const {post, read, state} = await open(t), cfg = () => JSON.parse(read('factory.json')); await post('topic', {title: 'T', subject: 'Pricing'}); await post('subject', {from: 'Pricing', color: 2}); await post('subject', {from: 'Pricing', to: 'Money'}); const s = await state(); assert.deepEqual(s.subjects, ['Money', 'Clients']); assert.equal(s.topics[0].subject, 'Money'); assert.equal(s.colors.Money, 2)
+  await post('settings', {goal: {followers: 5000}, platforms: ['threads', 'x']}); assert.equal(cfg().keepme, 1); assert.equal(cfg().goal.followers, 5000); assert.equal(cfg().goal.start, today); assert.deepEqual(cfg().platforms, ['x', 'threads']); assert.equal((await post('settings', {platforms: []})).status, 400); assert.equal((await post('settings', {order: ['nope']})).status, 400)
+})
+test('the report becomes items, and an item becomes a topic', async t => {
+  const {post, state} = await open(t, {}, r => fs.appendFileSync(`${r}/daily/${today}.md`, '\n\n## 08:00 Report\n\n### Do this today\nGo\n\n### Worth posting about\n#### Quiet clients\nSubject: Pricing\n**Why now:** It doubled.\nLink: https://e.com/a\nLink: https://e.com/b\n\n### Follow up\nNothing yet.\n\n### One question for you\nWhat?\n\n_Researched by one._\n'))
+  const [r] = (await state()).reports, [i] = r.items; assert.equal(r.today, 'Go'); assert.equal(r.question, 'What?'); assert.equal(r.plain.follow, 'Nothing yet.'); assert.deepEqual([i.title, i.subject, i.now, i.links.length], ['Quiet clients', 'Pricing', 'It doubled.', 2])
+  const u = await post('item', {id: i.id, as: 'used'}); assert.equal(u.state.topics[0].title, 'Quiet clients'); assert.equal(u.state.reports[0].items[0].done, 'used'); assert.equal((await post('undo', {id: u.undo})).state.topics.length, 0)
+})
+test('pictures are copied in, served in parts, and removed', async t => {
+  const id = `${today}-x-aaa`, {post, n, root} = await open(t, {}, r => run(r, id)), up = (name, q = '') => post(`upload?draft=${id}&name=${name}${q}`, Buffer.from('0123456789'))
+  assert.match((await up('a.svg')).error, /use a JPG/); const {file} = await up('a.mp4'), r = await fetch(`${n.local}/media/${id}/${file}`, {headers: {range: 'bytes=2-4'}}); assert.equal(r.status, 206); assert.equal(await r.text(), '234'); assert.equal((await fetch(`${n.local}/media/${id}/..%2f..%2ffactory.json`)).status, 404)
+  const b = await up('b.png', '&swap=' + file); assert.deepEqual(b.state.drafts[0].media.map(m => m.name), ['b.png']); assert.deepEqual(fs.readdirSync(`${root}/media/${id}`), [b.file]); await post('media', {id, media: []}); assert.deepEqual(fs.readdirSync(`${root}/media/${id}`), [])
+  assert.match((await post(`upload?draft=../../x&name=a.png`, 'x')).error, /gone/)
+})
+
+test('notes: the folder is chosen on this computer, and a found story waits for a yes', async t => {
+  const {root, n, post, read, state, idle} = await open(t), v = path.join(path.dirname(root), 'vault'); fs.mkdirSync(v); fs.writeFileSync(v + '/a.md', 'The client called me at dinner on Friday. I picked up.')
+  assert.match((await post('notesFolder', {folder: '/no/such'})).error, /no folder/); assert.equal((await post('notesFolder', {folder: v})).state.notesFolder, fs.realpathSync(v))
+  const at = `192.168.1.5:${n.port}`; raw.body = JSON.stringify({code: n.code}); const c = (await raw(n.port, {host: at, 'x-content-factory': '1'}, '/code', 'POST')).cookie.split(';')[0]; raw.body = JSON.stringify({folder: '/etc'}); assert.equal((await raw(n.port, {host: at, cookie: c, 'x-content-factory': '1'}, '/notesFolder', 'POST')).status, 403); raw.body = ''
+  await post('findStories'); const s = await idle(); assert.equal(s.found.length, 1); assert.equal(s.found[0].subject, 'Clients'); assert.doesNotMatch(read('stories.md'), /dinner/)
+  const r = await post('found', {id: s.found[0].id, yes: true}); assert.match(read('stories.md'), /dinner on Friday \(From my notes: a\.md\)/); assert.equal(r.state.found.length, 0); await post('undo', {id: r.undo}); assert.doesNotMatch(read('stories.md'), /dinner/); assert.equal((await state()).found.length, 1)
+})
+test('an X name is checked', async t => { const {post} = await open(t); assert.equal((await post('account', {x: 'https://x.com/me_1?s=2'})).state.account, 'me_1'); assert.match((await post('account', {x: 'not a name'})).error, /@yourname/); assert.equal((await post('account', {x: ''})).state.account, ''); assert.match((await post('fetchNumbers')).error, /X name/) })
