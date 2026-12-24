@@ -83,3 +83,7 @@ test('notes: the folder is chosen on this computer, and a found story waits for 
   const r = await post('found', {id: s.found[0].id, yes: true}); assert.match(read('stories.md'), /dinner on Friday \(From my notes: a\.md\)/); assert.equal(r.state.found.length, 0); await post('undo', {id: r.undo}); assert.doesNotMatch(read('stories.md'), /dinner/); assert.equal((await state()).found.length, 1)
 })
 test('an X name is checked', async t => { const {post} = await open(t); assert.equal((await post('account', {x: 'https://x.com/me_1?s=2'})).state.account, 'me_1'); assert.match((await post('account', {x: 'not a name'})).error, /@yourname/); assert.equal((await post('account', {x: ''})).state.account, ''); assert.match((await post('fetchNumbers')).error, /X name/) })
+test('an open page can tell when the dashboard itself was updated', async t => {
+  const {n} = await open(t), get = h => fetch(n.local + '/state', {headers: h}), a = await get({}), b = await get({'if-none-match': a.headers.get('etag')})
+  assert.match(a.headers.get('x-app'), /^\d+-\d+-\d+$/); assert.equal(b.status, 304); assert.equal(b.headers.get('x-app'), a.headers.get('x-app'))
+})

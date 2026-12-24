@@ -18,7 +18,7 @@ Five pages, in the order a post moves through them: **found → topic → draft 
 
 Views are totals for posts from that period. Platforms are never added together.
 
-Under each number is the period just before it: the last 7 days against the 7 before, or 28 against 28. In the picture, X gained 118 followers after gaining 110 the week before, and views went up 97%. Older posts have had longer to collect views, so a small rise can mean more than it looks. A follower comparison needs a count from before each period began.
+Under each number is the period just before it: the last 7 days against the 7 before, or 28 against 28. In the picture, X gained 118 followers after gaining 110 the week before, and views went up 97%. Older posts have had longer to collect views, so a small rise can mean more than it looks. A follower comparison needs a count from close to the start of each period, so it begins two weeks after your first count. Until then the page shows the date it starts. Grok adds an X count each time it reads your numbers. For LinkedIn and Threads, add one at least once a week.
 
 ## Report
 

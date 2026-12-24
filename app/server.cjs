@@ -313,7 +313,9 @@ async function start(root, {port = 4747, exact = false} = {}) {
       if (p === '/size.js') return send(res, 200, `const NET=${JSON.stringify(Object.fromEntries(Object.entries(W.F.NAMES).map(([k, v]) => [k, [v, W.F.LIMITS[k]]])))};const len=${W.F.size};`, {'content-type': 'text/javascript; charset=utf-8'})
       if (FILES[p]) { const [f, type] = FILES[p]; return send(res, 200, fs.readFileSync(path.join(__dirname, f)), {'content-type': type, ...(p === '/font.woff2' && {'cache-control': 'max-age=31536000'})}) }
       if (!allowed(req)) return send(res, 401, {error: 'Type the code shown in the terminal.'})
-      if (p === '/state') { const t = await turn(() => JSON.stringify(W.state())), tag = `"${crypto.createHash('sha1').update(t).digest('hex')}"`; return req.headers['if-none-match'] === tag ? send(res, 304, '') : send(res, 200, t, {etag: tag}) }
+      if (p === '/state') { const t = await turn(() => JSON.stringify(W.state())), tag = `"${crypto.createHash('sha1').update(t).digest('hex')}"`; // an open page reloads itself when the dashboard's own files change
+        const app = {'x-app': ['app.js', 'app.css', 'index.html'].map(f => Math.round(fs.statSync(path.join(__dirname, f)).mtimeMs)).join('-')}
+        return req.headers['if-none-match'] === tag ? send(res, 304, '', app) : send(res, 200, t, {etag: tag, ...app}) }
       const m = /^\/media\/([\w-]+)\/([\w-]+\.(\w+))$/.exec(p), f = m && W.at('media', m[1], m[2])
       if (f && TYPES[m[3]] && fs.existsSync(f)) {
         const all = fs.statSync(f).size, r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), a = r ? +r[1] : 0, b = r?.[2] ? Math.min(+r[2], all - 1) : all - 1
