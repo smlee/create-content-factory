@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http')
-const {spawn, execFileSync} = require('node:child_process')
+const {spawn, execFileSync} = require('node:child_process'), {workspace} = require('./server.cjs')
 // Each dashboard runs in its own process, the way people run it.
 const boot = `const {start}=require(${JSON.stringify(path.join(__dirname, 'server.cjs'))});start(process.argv[1],{port:0}).then(n=>{process.send(n);process.on('message',()=>n.stop().then(()=>process.exit()))})`
 const old = {x: 'VERDICT: PASS\nMUST: true yes, voice yes, clear yes, fits yes, new yes\nSTRENGTHS: opening yes, specific yes, payoff yes, reply no, theirs no\nAUTOMATIC: None'}, today = (() => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-') })()
@@ -19,7 +19,7 @@ const raw = (port, headers, p = '/state', method = 'GET') => new Promise((ok, ba
 
 test('only this computer gets in without a code, and a code is guessed at most five times', async t => {
   const {n} = await open(t), at = `192.168.1.5:${n.port}`
-  assert.equal((await raw(n.port, {host: at})).status, 401); assert.equal((await raw(n.port, {host: `localhost:${n.port}`, 'x-forwarded-for': '1.2.3.4'})).status, 401); assert.equal((await raw(n.port, {host: 'evil.example'})).status, 421); assert.equal((await raw(n.port, {host: at}, '/')).status, 200)
+  assert.equal((await raw(n.port, {host: at})).status, 401); assert.equal((await raw(n.port, {host: `localhost:${n.port}`, 'x-forwarded-for': '1.2.3.4'})).status, 401); assert.equal((await raw(n.port, {host: 'evil.example'})).status, 421); assert.equal((await raw(n.port, {host: 'evil.example.ts.net.evil.example'})).status, 421); assert.equal((await raw(n.port, {host: 'laptop.tail1a2b.ts.net', 'x-forwarded-for': '100.64.0.2'})).status, 401); for (const [origin, status] of [['https://laptop.tail1a2b.ts.net', 401], ['https://evil.example', 403]]) assert.equal((await raw(n.port, {host: 'laptop.tail1a2b.ts.net', origin, 'x-content-factory': '1'}, '/learn', 'POST')).status, status); assert.equal((await raw(n.port, {host: at}, '/')).status, 200)
   const say = c => { raw.body = JSON.stringify({code: c}); return raw(n.port, {host: at, 'x-content-factory': '1'}, '/code', 'POST') }, wrong = n.code === '000000' ? '111111' : '000000'
   const r = await say(n.code.slice(0, 3) + ' ' + n.code.slice(3)); assert.equal(r.status, 200); assert.match(r.cookie, /HttpOnly; SameSite=Strict/); assert.equal((await raw(n.port, {host: at, cookie: r.cookie.split(';')[0]})).status, 200)
   for (let i = 0; i < 5; i++) assert.equal((await say(wrong)).status, 401); assert.equal((await say(n.code)).status, 429); raw.body = ''
@@ -94,4 +94,28 @@ test('an X name is checked', async t => { const {post} = await open(t); assert.e
 test('an open page can tell when the dashboard itself was updated', async t => {
   const {n} = await open(t), get = h => fetch(n.local + '/state', {headers: h}), a = await get({}), b = await get({'if-none-match': a.headers.get('etag')})
   assert.match(a.headers.get('x-app'), /^\d+-\d+-\d+$/); assert.equal(b.status, 304); assert.equal(b.headers.get('x-app'), a.headers.get('x-app'))
+})
+
+const LATER = '\n\n## 08:00 Report\n\n### Do this today\nGo\n\n### What’s changing\n#### Smaller bills\nSubject: Pricing\nWhat changed: Shorter invoices.\nCompared: 33, then 40.\nLink: https://e.com/t\n\n### Where I looked\nReddit: two posts.\n\n_Researched by one._\n\n## 09:30 Check\n\n### Replies to answer\n\n#### Does it work?\n\nWho: @ann\nLink: https://x.com/ann/status/1\nReply: Yes.\n\n_Read from X by grok._\n\n## 11:00 Update\n\n### Do this next\nAnswer Ann.\n\n_Researched by one._\n'
+test('later looks join the day’s report', async t => {
+  const {state} = await open(t, {}, r => fs.appendFileSync(`${r}/daily/${today}.md`, LATER)), {reports} = await state(), [r] = reports, [trend, reply] = r.items
+  assert.equal(reports.length, 1); assert.deepEqual([r.time, r.today, r.next, r.nextAt, r.seen, r.looked], ['08:00', 'Go', 'Answer Ann.', '11:00', '11:00', 'Reddit: two posts.'])
+  assert.deepEqual([trend.group, trend.changed, trend.compared], ['trend', 'Shorter invoices.', '33, then 40.']); assert.deepEqual([reply.group, reply.who, reply.reply, reply.late], ['reply', '@ann', 'Yes.', '09:30'])
+})
+test('the daily routine is off until it is chosen, and bad choices are refused', async t => {
+  const {post, state, read} = await open(t), s = await state(); assert.deepEqual([s.schedule, s.sources, s.perDay, s.routine], [{report: '', updates: [], watch: false}, [], {}, true])
+  assert.match((await post('routine', {report: '8am'})).error, /08:00/); assert.match((await post('routine', {watch: true})).error, /X name/); assert.match((await post('routine', {perDay: {x: 9}})).error, /1, 2 or 3/)
+  await post('routine', {updates: ['17:00', '', '11:00', '17:00'], sources: 'Reddit, YouTube,, Reddit'}); await post('routine', {perDay: {x: 2}}); const c = JSON.parse(read('factory.json')); assert.deepEqual([c.schedule.updates, c.sources, c.perDay, c.keepme], [['11:00', '17:00'], ['Reddit', 'YouTube'], {x: 2}, 1])
+})
+test('the schedule runs each thing once, catches up on the report, and waits a day for a time that has passed', () => {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-tick-')), root = path.join(box, 'w'), here = process.cwd(); execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'create.cjs'), root])
+  const ai = path.join(box, 'ai.cjs'); fs.writeFileSync(ai, 'setTimeout(() => {}, 60000)'); const c = JSON.parse(fs.readFileSync(root + '/factory.json')), save = schedule => fs.writeFileSync(root + '/factory.json', JSON.stringify({...c, accounts: {x: 'me'}, ai: {order: ['one'], custom: {one: [process.execPath, ai, '{prompt}']}}, schedule}))
+  const made = [], fresh = () => { const W = workspace(root); made.push(W); return (h, m = 0, d = 2) => { W.tick(new Date(2027, 0, d, h, m)); return W.state().jobs.map(j => j.kind).join() } }, all = {report: '08:00', updates: ['11:00'], watch: true}
+  try {
+    save(undefined); let at = fresh(); assert.equal(at(9, 30), '')
+    save(all); at = fresh(); assert.equal(at(7, 59), ''); assert.equal(at(8), 'report'); assert.equal(at(8, 1), 'report'); assert.equal(at(8, 30), 'report,watch'); assert.equal(at(11, 3), 'report,watch,update')
+    at = fresh(); assert.equal(at(12), 'report', 'the report catches up and the update does not')
+    save({...all, watch: false}); fs.writeFileSync(root + '/daily/2027-01-02.md', '# d\n\n## 08:02 Report\n\n### Do this today\nGo\n'); at = fresh(); assert.equal(at(9), '', 'already done')
+    save({...all, report: '07:00', watch: false}); assert.equal(at(9, 5, 3), '', 'just chosen, already passed'); assert.equal(at(7, 0, 4), 'report')
+  } finally { for (const W of made) W.stop(); process.chdir(here) }
 })

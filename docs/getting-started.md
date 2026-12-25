@@ -107,6 +107,16 @@ Use your own folder's name if you changed it. Keep that terminal window open whi
 
 The connection isn't encrypted, so use it only on a network you trust.
 
+### When you're away from home
+
+[Tailscale](https://tailscale.com/download) connects your own devices privately, wherever they are, and encrypts the connection.
+
+1. Install Tailscale on the computer and the phone, and sign in to the same account on both.
+2. On the computer, run `tailscale serve --bg --http=80 http://localhost:4747`. On Windows, run it in PowerShell, even if the dashboard runs in WSL.
+3. Open the address it shows on your phone, then type the code from the terminal once.
+
+The computer has to be on, with the dashboard running. Don't use `tailscale funnel`, which puts the page on the public internet. To stop sharing, run `tailscale serve --http=80 off`.
+
 ## Let your AI set it up
 
 Give an AI that can work with files a copy of [this project](https://github.com/smlee/create-content-factory), then ask:

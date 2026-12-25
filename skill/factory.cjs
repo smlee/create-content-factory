@@ -160,7 +160,7 @@ function ask(c, job, dir, {platform, not, only, good = () => true} = {}) {
   const chosen = jobs[`${job}-${platform}`] || jobs[job]
   let order = only || chosen || c.ai?.order || Object.keys(AI)
   // Grok can search X itself, so it goes first where that matters, unless the person chose otherwise.
-  if (!chosen && !only && order.includes('grok') && (job === 'research' && c.platforms.includes('x') || job === 'fit' && platform === 'x')) order = ['grok', ...order.filter(n => n !== 'grok')]
+  if (!chosen && !only && order.includes('grok') && (['research', 'update'].includes(job) && c.platforms.includes('x') || job === 'fit' && platform === 'x')) order = ['grok', ...order.filter(n => n !== 'grok')]
   for (const n of order) if (!Array.isArray(tools[n]) || !tools[n].some(a => a.includes('{prompt}'))) throw Error(`factory.json lists an AI named ${n}, but there is no command for it with {prompt} in it.`)
   // Prefer a reviewer that didn't write the piece. Fall back to the same one, and say so.
   if (not) order = [...order.filter(n => n !== not), ...order.filter(n => n === not)]
@@ -184,6 +184,7 @@ function ask(c, job, dir, {platform, not, only, good = () => true} = {}) {
   throw Error(`No AI could finish "${job}": ${tried.join('; ')}.`)
 }
 
+const sources = c => (Array.isArray(c.sources) ? c.sources : []).map(line).filter(Boolean)
 let running
 const finished = () => running && fs.rmSync(running, {force: true})
 function prepare(c, date, label, extra = {}) {
@@ -192,7 +193,7 @@ function prepare(c, date, label, extra = {}) {
   const dir = fs.mkdtempSync(at('runs', `${date}-${label}-`)), put = (f, t) => fs.writeFileSync(path.join(dir, 'inputs', f), t)
   fs.mkdirSync(path.join(dir, 'inputs')); fs.writeFileSync(running = path.join(dir, 'running'), String(process.pid))
   const goal = {...GOAL, ...c.goal}
-  put('profile.md', `Subjects: ${(c.subjects || []).filter(Boolean).join('; ') || 'Not given'}\nReader: ${c.reader || 'Not given'}\nPlatforms: ${c.platforms.map(p => NAMES[p]).join(', ')}\nGoal: ${goal.followers} followers on ${NAMES[goal.platform] || goal.platform} in ${goal.weeks} weeks\n`)
+  put('profile.md', `Subjects: ${(c.subjects || []).filter(Boolean).join('; ') || 'Not given'}\nReader: ${c.reader || 'Not given'}\nPlatforms: ${c.platforms.map(p => NAMES[p]).join(', ')}\nGoal: ${goal.followers} followers on ${NAMES[goal.platform] || goal.platform} in ${goal.weeks} weeks\n${sources(c).length ? `Sources to search: ${sources(c).join('; ')}\n` : ''}`)
   // Only post-type.md says what kind of post a draft is. The day's plan would hold a topic the person chose to the wrong type.
   const drafting = label in NAMES, noPlan = t => drafting ? t.replace(/^(Day \d+ of \d+:|Post type:|Today:|Today's post type:).*\n*/gm, '') : t
   put('today.md', noPlan(plan(c, date))); put('examples.md', past); put('lessons.md', approved())
@@ -221,12 +222,15 @@ const line = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim()
 const flat = s => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
 
 // Reads the public counts on the person's own X posts. Only an AI that can search X can do it.
+const found = t => { try { const o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return Array.isArray(o.posts) ? o : null } catch { return null } }
 const handle = c => { const h = line(c.accounts?.x).replace(/^@|^https?:\/\/(www\.)?(x|twitter)\.com\/|[/?].*$/gi, ''); return /^\w{1,15}$/.test(h) ? h : '' }
 function numbers(c, date) {
   const who = handle(c), only = c.ai?.jobs?.numbers || ['grok']; if (!who) throw Error('Add your X name to factory.json first: "accounts": {"x": "yourname"}.')
   if (!c.ai?.jobs?.numbers && !(c.ai?.order || Object.keys(AI)).includes('grok')) throw Error('Reading numbers from X needs Grok, which is not in your AI list. You can still add numbers by hand.')
-  const open = t => { try { const o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return Array.isArray(o.posts) ? o : null } catch { return null } }
-  const r = ask(c, 'numbers', room(date, 'numbers', {'account.md': `@${who}`}), {only, good: t => !!open(t)}), got = open(r.text), count = v => Number.isInteger(v) && v >= 0 ? v : ''
+  const r = ask(c, 'numbers', room(date, 'numbers', {'account.md': `@${who}`}), {only, good: t => !!found(t)}); record(found(r.text), who, date, r.name)
+}
+function record(got, who, date, by) {
+  const count = v => Number.isInteger(v) && v >= 0 ? v : ''
   const f = at('results.csv'), head = 'platform,account,post_url,objective,published_at,observed_at,hours_since_post,views,impressions,replies,follows,clicks,notes'; if (!read(f).trim()) fs.writeFileSync(f, head + '\n', {mode: 0o600})
   const cols = read(f).split('\n')[0].replace(/^\ufeff/, '').split(',').map(h => h.trim()), cell = v => /[",]/.test(v = String(v ?? '')) ? `"${v.replace(/"/g, '""')}"` : v, now = Date.now(), old = csv(f), rows = [], seen = new Set()
   for (const p of got.posts) {
@@ -235,7 +239,7 @@ function numbers(c, date) {
     const when = postedAt({post_url: url}), h = (now - when) / 36e5, had = old.filter(o => link(o.post_url) === link(url)); if (!(h >= 0 && h <= 30 * 24)) continue
     // New posts get a reading each time. Older ones only need one.
     if (had.length && (h > 80 || had.some(o => Math.abs(number(o.hours_since_post) - h) < 2))) continue
-    const row = {platform: 'x', account: who, post_url: url, published_at: new Date(when).toISOString(), observed_at: new Date(now).toISOString(), hours_since_post: h.toFixed(2), views, replies: count(p.replies), notes: `${line(p.topic).replace(/^[=+@-]+/, '').replace(/\. /g, ', ').slice(0, 90) || 'X post'}. Public count, read by ${r.name}`}
+    const row = {platform: 'x', account: who, post_url: url, published_at: new Date(when).toISOString(), observed_at: new Date(now).toISOString(), hours_since_post: h.toFixed(2), views, replies: count(p.replies), notes: `${line(p.topic).replace(/^[=+@-]+/, '').replace(/\. /g, ', ').slice(0, 90) || 'X post'}. Public count, read by ${by}`}
     rows.push(cols.map(k => cell(row[k])).join(','))
   }
   const add = (f, t) => fs.appendFileSync(f, (/[^\n]$/.test(read(f)) ? '\n' : '') + t + '\n', {mode: 0o600})
@@ -286,7 +290,40 @@ function morning(c, date) {
   console.log('Researching. This can take several minutes.')
   let r; try { r = ask(c, 'research', prepare(c, date, 'morning'), {good: t => /^## Do this today/m.test(t)}) } finally { finished() }
   console.log(`Added to ${add(date, `## ${clock()} Report\n\n${plan(c, date)}\n\n${nest(r.text.slice(r.text.search(/^## Do this today/m)))}\n\n_Researched by ${r.name}. Open the links before you rely on them._`)}`)
-  for (const p of c.platforms) try { draft(c, date, p) } catch (e) { console.log(`No ${NAMES[p]} draft: ${e.message}`); process.exitCode = 1 }
+  for (const p of c.platforms) for (let i = 0; i < perDay(c, p); i++) try { draft(c, date, p, '', undefined, i > 0) } catch (e) { console.log(`No ${NAMES[p]} draft: ${e.message}`); process.exitCode = 1 }
+}
+const perDay = (c, p) => [1, 2, 3].includes(c.perDay?.[p]) ? c.perDay[p] : 1
+
+// A shorter look later in the day: what changed since the report, and the one thing to do next.
+function update(c, date) {
+  if (handle(c) && (c.ai?.jobs?.numbers || (c.ai?.order || Object.keys(AI)).includes('grok'))) try { numbers(c, date) } catch (e) { console.log(`No numbers from X: ${e.message}`) }
+  // Drafts and their reviews are long, and would push the report out.
+  const log = read(at('daily', date + '.md')).split(/^(?=## )/m).filter(s => !/^## \d\d:\d\d .* draft/.test(s)).join('') || 'No notes today.'
+  console.log('Looking for what changed. This can take several minutes.')
+  let r; try { r = ask(c, 'update', prepare(c, date, 'update', {'notes.md': log}), {good: t => /^## Do this next/m.test(t)}) } finally { finished() }
+  console.log(`Added to ${add(date, `## ${clock()} Update\n\n${nest(r.text.slice(r.text.search(/^## Do this next/m)))}\n\n_Researched by ${r.name}. Open the links before you rely on them._`)}`)
+}
+
+// Looks at the person's own X posts for new replies and for a post that is taking off. It only adds something when there is something new.
+const WATCH = 'watch.json'
+function watch(c, date) {
+  const who = handle(c), only = c.ai?.jobs?.watch || c.ai?.jobs?.numbers || ['grok']; if (!who) throw Error('Add your X name to factory.json first: "accounts": {"x": "yourname"}.')
+  const inputs = {'account.md': `@${who}`}; for (const f of ['voice.md', 'stories.md', 'rejections.md']) inputs[f] = read(at(f), 'Nothing here yet.')
+  const dir = room(date, 'watch', inputs), r = ask(c, 'watch', dir, {only, good: t => Array.isArray(found(t)?.replies)}), got = found(r.text); record(got, who, date, r.name); fs.rmSync(dir, {recursive: true, force: true})
+  let seen; try { seen = {replies: [], posts: {}, ...JSON.parse(read(at(WATCH), '{}'))} } catch { seen = {replies: [], posts: {}} }
+  const old = new Set(seen.replies), plain = s => line(s).replace(/^[#>*_\-\s]+/, ''), age = url => (Date.now() - postedAt({post_url: url})) / 36e5, items = []
+  for (const p of got.replies) {
+    const m = /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})\/status\/(\d{15,20})\/?(?:[?#].*)?$/i.exec(line(p?.url)); if (!m || old.has(m[2]) || m[1].toLowerCase() === who.toLowerCase() || !plain(p.text)) continue
+    const url = `https://x.com/${m[1]}/status/${m[2]}`; if (!(age(url) >= 0 && age(url) <= 48)) continue
+    old.add(m[2]); items.push(`#### ${plain(p.text).slice(0, 280)}\n\nWho: @${m[1]}\n${plain(p.about) ? `Why now: A reply on your post about ${plain(p.about)}\n` : ''}Link: ${url}${plain(p.reply) ? `\nReply: ${plain(p.reply)}` : ''}`)
+  }
+  const level = n => [10, 5, 3, 2].find(l => n >= l) || 0, rising = standouts(csv(at('results.csv'))).filter(p => p.platform === 'x' && age(p.url) <= 72 && level(p.times) > (seen.posts[link(p.url)] || 0))
+  for (const p of rising) seen.posts[link(p.url)] = level(p.times)
+  fs.writeFileSync(at(WATCH), JSON.stringify({replies: [...old].slice(-1000), posts: seen.posts}, null, 1), {mode: 0o600})
+  if (!items.length && !rising.length) return console.log('Nothing new on X.')
+  const up = rising.map(p => `#### A post at ${p.times.toFixed(1)}× your usual\n\nWhy now: ${p.n.toLocaleString('en-US')} ${p.measure} at ${p.age} hours. ${action(p.times)}.\nLink: ${p.url}`)
+  add(date, `## ${clock()} Check\n\n${[items.length && `### Replies to answer\n\n${items.join('\n\n')}`, up.length && `### Follow up\n\n${up.join('\n\n')}`].filter(Boolean).join('\n\n')}\n\n_Read from X by ${r.name}._`)
+  console.log(`Found ${[items.length && `${items.length} new ${items.length === 1 ? 'reply' : 'replies'}`, up.length && `${up.length} ${up.length === 1 ? 'post' : 'posts'} doing well`].filter(Boolean).join(' and ')}.`)
 }
 
 // The job names the files it needs. Long histories keep their latest part.
@@ -319,7 +356,7 @@ function voice(text, real) {
   return `Measured against ${real.length} posts the person wrote.\n${out.join('\n')}`
 }
 const draft = (...a) => { try { return write(...a) } finally { finished() } }
-function write(c, date, platform, topic, notes) {
+function write(c, date, platform, topic, notes, second) {
   if (!NAMES[platform]) throw Error('Choose x, linkedin or threads.')
   const extra = notes ? {'notes.md': fs.readFileSync(notes, 'utf8')} : {}
   let dir, type
@@ -327,7 +364,7 @@ function write(c, date, platform, topic, notes) {
   else {
     if (!(c.subjects || []).some(s => s.trim())) throw Error('Add your subjects to factory.json first, so the post fits what you are about.')
     const used = new Set(examples().filter(e => e.final).map(e => e.draft)), before = drafts().some(d => d.date === date && d.platform === platform && d.type && (d.state === 'PASSED' || used.has(d.id)))
-    type = postType(planDay(c, date), before)
+    type = postType(planDay(c, date), second || before)
     dir = prepare(c, date, platform, {'post-type.md': type.text, ...extra})
     console.log(`Today's post type: ${type.name}. Choosing a topic from your own material.`)
     // The topic has to be one of their subjects and start from words that are really in their files.
@@ -426,6 +463,8 @@ function main([cmd, ...args]) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw Error('Use a date like 2027-01-31.')
   if (cmd === 'today') return console.log(plan(config(), date))
   if (cmd === 'morning') return morning(config(), date)
+  if (cmd === 'update') return update(config(), date)
+  if (cmd === 'watch') return watch(config(), date)
   if (cmd === 'draft') return draft(config(), date, args[0], args[1], notes)
   if (cmd === 'keep') return config(), keep(date, args[0], args[1], url)
   if (cmd === 'reject') return config(), reject(date, args[0], args[1])
@@ -434,7 +473,7 @@ function main([cmd, ...args]) {
   if (cmd === 'notes') return findStories(config(), date)
   if (cmd === 'yes' || cmd === 'no') return config(), settle(args, cmd === 'yes')
   if (cmd === 'approve' || cmd === 'decline') return config(), decide(args, cmd === 'approve' ? 'x' : '-')
-  console.log('Commands:\n  today\n  morning\n  draft <x|linkedin|threads> ["<topic>"] [--notes file]    without a topic, writes the post the plan calls for today\n  keep <draft ID> [file with what you posted] [--url link]\n  keep <x|linkedin|threads> <file with a post you wrote> [--url link]\n  reject <draft ID> "<reason>"\n  numbers    reads the public counts on your X posts\n  notes    looks for true stories in your notes folder\n  yes <numbers>\n  no <numbers>\n  learn\n  approve <numbers>\n  decline <numbers>\n  check <x|linkedin|threads> <file>'); if (cmd && cmd !== 'help') process.exitCode = 1
+  console.log('Commands:\n  today\n  morning\n  update    what changed since the report, and what to do next\n  watch    looks for new replies to your X posts\n  draft <x|linkedin|threads> ["<topic>"] [--notes file]    without a topic, writes the post the plan calls for today\n  keep <draft ID> [file with what you posted] [--url link]\n  keep <x|linkedin|threads> <file with a post you wrote> [--url link]\n  reject <draft ID> "<reason>"\n  numbers    reads the public counts on your X posts\n  notes    looks for true stories in your notes folder\n  yes <numbers>\n  no <numbers>\n  learn\n  approve <numbers>\n  decline <numbers>\n  check <x|linkedin|threads> <file>'); if (cmd && cmd !== 'help') process.exitCode = 1
 }
-module.exports = {verdictOf, folder, noted, handle, voice, csv, standouts, size, post, compare, postedAt, drafts, examples, plan, planDay, samples, lessonLines, link, AI, NAMES, LIMITS, GOAL}
+module.exports = {ROUTINE: 1, verdictOf, folder, noted, handle, voice, csv, standouts, size, post, compare, postedAt, drafts, examples, plan, planDay, samples, lessonLines, link, AI, NAMES, LIMITS, GOAL}
 if (require.main === module) try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = 1 }

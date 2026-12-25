@@ -61,7 +61,7 @@ function workspace(root) {
       const ids = [...out.matchAll(/^Draft ID: (\S+)/gm)].map(m => m[1]), trouble = line(err) || out.match(/^No \w+ draft: .+$/gm)?.join(' ')
       if (ids.length && job.topic) saveNotes(n => { for (const id of ids) n.drafts[id] = {...n.drafts[id], topic: job.topic} })
       if (code && trouble || code === null) Object.assign(job, {state: 'failed', message: trouble || 'It stopped before it finished.'})
-      else { if (job.kind === 'learn') job.message = line(out.split('\n').slice(1).join(' ')); if (job.kind === 'numbers') job.message = out.match(/^Added \d+ .*$/m)?.[0]; if (job.kind === 'notes') { const n = +out.match(/^Found (\d+)/m)?.[1] || 0; job.message = n ? `Found ${n}. Check ${n === 1 ? 'it' : 'them'} in Library.` : out.match(/^No .*$/m)?.[0] || `Nothing new to use.${/more to read/.test(out) ? ' There are more notes to read.' : ''}` } jobs.splice(jobs.indexOf(job), 1); if (job.message) said = {id: job.id, text: job.message} }
+      else { if (job.kind === 'learn') job.message = line(out.split('\n').slice(1).join(' ')); if (job.kind === 'numbers') job.message = out.match(/^Added \d+ .*$/m)?.[0]; if (job.kind === 'watch') job.message = out.match(/^Found \d+ .*$/m)?.[0] || (job.auto ? '' : 'Nothing new on X.'); if (job.kind === 'notes') { const n = +out.match(/^Found (\d+)/m)?.[1] || 0; job.message = n ? `Found ${n}. Check ${n === 1 ? 'it' : 'them'} in Library.` : out.match(/^No .*$/m)?.[0] || `Nothing new to use.${/more to read/.test(out) ? ' There are more notes to read.' : ''}` } jobs.splice(jobs.indexOf(job), 1); if (job.message) said = {id: job.id, text: job.message} }
       next()
     }
     child.on('error', () => end(null)); child.on('close', end)
@@ -72,20 +72,23 @@ function workspace(root) {
   /* ---------- reading ---------- */
   const heads = (t, mark) => t.split(new RegExp(`^${mark} `, 'm')).slice(1).map(s => { const [h, ...b] = s.split('\n'); return [h.trim(), b.join('\n').trim()] })
   const key = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12)
-  const GROUPS = {'Worth posting about': 'topic', 'What readers asked': 'asked', 'Follow up': 'follow', 'Conversations to join': 'join'}
+  const GROUPS = {'Replies to answer': 'reply', 'What\'s changing': 'trend', 'Worth posting about': 'topic', 'What readers asked': 'asked', 'Follow up': 'follow', 'Conversations to join': 'join'}
   function reports() {
     if (!fs.existsSync(at('daily'))) return []
     const all = []
     for (const f of fs.readdirSync(at('daily')).filter(f => /^\d{4}-\d{2}-\d{2}\.md$/.test(f)).sort().slice(-14)) for (const [h, body] of heads(read(path.join('daily', f)), '##')) {
-      const time = /^(\d\d:\d\d) Report$/.exec(h)?.[1]; if (!time) continue
-      const parts = Object.fromEntries(heads(body.replace(/\n_Researched by [\s\S]*$/, ''), '###')), items = []
+      const [, time, kind] = /^(\d\d:\d\d) (Report|Update|Check)$/.exec(h) || []; if (!time) continue
+      const parts = Object.fromEntries(heads(body.replace(/\n_(Researched by|Read from X by) [\s\S]*$/, ''), '###').map(([k, v]) => [k.replace('’', "'"), v])), items = []
       for (const [name, group] of Object.entries(GROUPS)) for (const [title, text] of heads(parts[name] || '', '####')) {
         const v = {}, links = []; let last
         for (const l of text.split('\n')) { const m = /^[-*]?\s*\**([A-Z][a-z]+(?: [a-z]+)?)\**: *\**\s*(.*)$/.exec(l); if (m) { last = m[1].toLowerCase(); if (last === 'link') links.push(...(m[2].match(/https?:\/\/[^\s)>\]]+/g) || [])); else v[last] = m[2] } else if (l.trim() && last && last !== 'link') v[last] += '\n' + l.trim(); else if (l.trim()) v.more = (v.more ? v.more + '\n' : '') + l.trim() }
-        items.push({id: key(f + time + name + title), group, title, links, subject: v.subject || '', who: v.who || '', now: v['why now'] || '', you: v['why you'] || '', objection: v.objection || '', platform: v.platform || '', reply: v.reply || '', missing: v.missing || '', fresh: v.new || '', more: v.more || ''})
+        items.push({id: key(f + time + name + title), group, title, links, subject: v.subject || '', who: v.who || '', now: v['why now'] || '', you: v['why you'] || '', objection: v.objection || '', platform: v.platform || '', reply: v.reply || '', missing: v.missing || '', fresh: v.new || '', changed: v['what changed'] || '', compared: v.compared || '', more: v.more || ''})
       }
       const plain = {}; for (const name of Object.keys(GROUPS)) if (parts[name] && !/^#### /m.test(parts[name])) plain[GROUPS[name]] = parts[name]
-      all.push({date: f.slice(0, 10), time, today: parts['Do this today'] || '', question: parts['One question for you'] || '', items, plain})
+      // Later looks join the day's report, so there is one place to read.
+      const last = all.at(-1), date = f.slice(0, 10)
+      if (kind !== 'Report' && last?.date === date) { last.items.push(...items.map(i => ({...i, late: time}))); if (kind === 'Update') Object.assign(last, {next: parts['Do this next'] || '', nextAt: time}); last.seen = time; continue }
+      all.push({date, time, today: parts['Do this today'] || '', next: parts['Do this next'] || '', nextAt: kind === 'Update' ? time : '', seen: '', looked: parts['Where I looked'] || '', question: parts['One question for you'] || '', items, plain, full: kind === 'Report'})
     }
     return all.reverse()
   }
@@ -132,6 +135,7 @@ function workspace(root) {
       stories: read('stories.md').split('\n').filter(l => /^[-*] \S/.test(l)).map(l => l.slice(2)), samples: F.samples().length,
       account: F.handle(c), notesFolder: [c.notes].flat().filter(Boolean)[0] || '', found: F.noted().found.filter(o => o.state === 'new').map(o => ({id: o.id, quote: o.quote, subject: o.subject, file: path.basename(o.file)})),
       lessons: F.lessonLines().map(l => { const m = /^- \[(.)\] (\d+)\. (.*?)(?: _Seen in (.*)_)?$/i.exec(l); return m && {n: m[2], state: m[1].toLowerCase(), text: m[3], seen: m[4] || ''} }).filter(Boolean), edits: [...ex.values()].filter(e => e.final && e.ai.trim() !== e.final.trim()).length,
+      schedule: {report: '', updates: [], watch: false, ...c.schedule}, sources: c.sources || [], perDay: c.perDay || {}, routine: !!F.ROUTINE,
       jobs: jobs.map(({args, notes, key, ...j}) => j), said
     }
   }
@@ -182,6 +186,15 @@ function workspace(root) {
       write({platform, topic: id && topic(notes(), id)}, {label: 'Today’s post'})
     },
     report: () => queue({kind: 'report', key: 'report', label: 'Today’s report', args: ['morning']}),
+    update: () => queue({kind: 'update', key: 'update', label: 'What changed today', args: ['update']}),
+    watch: () => { if (!F.handle(settings())) no('Add your X name first.'); queue({kind: 'watch', key: 'watch', label: 'New replies on X', args: ['watch']}) },
+    routine({report, updates, watch, sources, perDay}) {
+      const time = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : no('Use a time like 08:00.')
+      if (watch && !F.handle(settings())) no('Add your X name first.')
+      if (perDay) for (const [p, n] of Object.entries(perDay)) { platformOk(p); if (![1, 2, 3].includes(n)) no('Choose 1, 2 or 3 drafts.') }
+      const c = settings().schedule || {}, s = {report: report === undefined ? c.report || '' : report && time(report), updates: updates === undefined ? c.updates || [] : [...new Set((Array.isArray(updates) ? updates : no('Unknown times.')).filter(Boolean).map(time))].sort(), watch: watch === undefined ? !!c.watch : !!watch}
+      saveSettings(c => { c.schedule = s; if (sources !== undefined) c.sources = [...new Set(String(sources).split(/[,\n]/).map(line).filter(Boolean))].slice(0, 20); if (perDay) c.perDay = {...c.perDay, ...perDay} })
+    },
     learn: () => queue({kind: 'learn', key: 'learn', label: 'Lessons from your edits', args: ['learn']}),
     fetchNumbers: () => { if (!F.handle(settings())) no('Add your X name first.'); queue({kind: 'numbers', key: 'numbers', label: 'Your numbers from X', args: ['numbers']}) },
     account({x}) { const c = {accounts: {x}}, h = F.handle(c); if (line(x) && !h) no('Use your X name, like @yourname.'); saveSettings(s => { s.accounts = {...s.accounts, x: h} }) },
@@ -258,6 +271,22 @@ function workspace(root) {
     },
     undo: ({id}) => undo(id)
   }
+  /* The person's own schedule. It runs here, so it works the same on every computer, while the dashboard is open. */
+  const done = new Set(); let was
+  function tick(now = new Date()) {
+    let c; try { c = settings() } catch { return } const s = c.schedule; if (!s || !F.ROUTINE) return
+    const date = day(now), mins = now.getHours() * 60 + now.getMinutes(), at = t => { const m = /^(\d\d):(\d\d)$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null }, say = JSON.stringify([s.report, s.updates])
+    // A time that has already passed when it's chosen starts tomorrow.
+    if (was !== undefined && was !== say) for (const [k, t] of [['report', s.report], ...(s.updates || []).map(t => ['update', t])]) if (at(t) < mins) done.add(date + k + t)
+    was = say
+    const log = heads(read(path.join('daily', date + '.md')), '##').map(([h]) => /^(\d\d:\d\d) (Report|Update)$/.exec(h)).filter(Boolean)
+    const go = (kind, id) => { if (done.has(id)) return; done.add(id); const i = jobs.findIndex(j => j.key === kind && j.state === 'failed'); if (i >= 0) jobs.splice(i, 1); try { actions[kind](); jobs.at(-1).auto = true } catch {} }
+    // The report catches up if the computer was off. The shorter looks don't, because the next one covers it.
+    const r = at(s.report); if (r != null && mins >= r && mins < r + 720 && !log.some(l => l[2] === 'Report')) go('report', date + 'report' + s.report)
+    for (const t of s.updates || []) { const u = at(t); if (u != null && mins >= u && mins < u + 10 && !log.some(l => l[2] === 'Update' && at(l[1]) >= u)) go('update', date + 'update' + t) }
+    if (s.watch && now.getMinutes() >= 30 && now.getMinutes() < 40) go('watch', date + 'watch' + now.getHours())
+    if (done.size > 200) for (const id of done) if (!id.startsWith(date)) done.delete(id)
+  }
   async function upload(req, q) {
     const id = draft(q.get('draft')).id, name = path.basename(q.get('name') || 'file').slice(0, 120), ext = name.split('.').pop().toLowerCase(), swap = q.get('swap')
     if (!TYPES[ext]) no(`${name}: use a JPG, PNG, GIF, WebP, MP4, MOV or WebM file.`)
@@ -272,7 +301,7 @@ function workspace(root) {
     if (old) fs.rmSync(at('media', id, old), {force: true})
     return {file}
   }
-  return {F, state, actions, upload, at, stop: () => { stopping = true; stopJob() }}
+  return {F, state, actions, upload, at, tick, stop: () => { stopping = true; stopJob() }}
 }
 
 /* ---------- the network ---------- */
@@ -311,8 +340,8 @@ async function start(root, {port = 4747, exact = false} = {}) {
 
   async function handle(req, res) {
     const u = new URL(req.url, 'http://x'), host = hostOf(req), p = u.pathname
-    // Only plain addresses and this computer's own name. A borrowed domain name pointed here is refused.
-    if (!/^(localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\])$/.test(host) && ![os.hostname().toLowerCase(), os.hostname().toLowerCase() + '.local'].includes(host)) return send(res, 421, {error: 'Open the address shown in the terminal.'})
+    // Only plain addresses, this computer's own name and Tailscale names, which only Tailscale can point anywhere. A borrowed domain name pointed here is refused.
+    if (!/^(localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\]|[\w-]+\.[\w-]+\.ts\.net)$/.test(host) && ![os.hostname().toLowerCase(), os.hostname().toLowerCase() + '.local'].includes(host)) return send(res, 421, {error: 'Open the address shown in the terminal.'})
     if (req.method === 'GET') {
       if (p === '/hello') return send(res, 200, me, {'content-type': 'text/plain'})
       if (p === '/size.js') return send(res, 200, `const NET=${JSON.stringify(Object.fromEntries(Object.entries(W.F.NAMES).map(([k, v]) => [k, [v, W.F.LIMITS[k]]])))};const len=${W.F.size};`, {'content-type': 'text/javascript; charset=utf-8'})
@@ -331,7 +360,7 @@ async function start(root, {port = 4747, exact = false} = {}) {
       return send(res, 404, {error: 'Nothing here.'})
     }
     // Another website can't send this header, so it can't change anything here.
-    if (req.method !== 'POST' || req.headers['x-content-factory'] !== '1' || req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, {error: 'That request was refused.'})
+    if (req.method !== 'POST' || req.headers['x-content-factory'] !== '1' || req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) return send(res, 403, {error: 'That request was refused.'})
     if (p === '/code') {
       misses = misses.filter(t => Date.now() - t < 6e4); if (misses.length >= 5) return send(res, 429, {error: 'Too many tries. Wait a minute.'})
       const given = String((await body(req)).code || '').replace(/\D/g, '')
@@ -360,7 +389,8 @@ async function start(root, {port = 4747, exact = false} = {}) {
   }
   // The code changes too, so a device that was signed out can't use the old one.
   net.signOut = () => { keep({}); code = newCode() }
-  net.stop = () => new Promise(ok => { W.stop(); server.close(ok); server.closeAllConnections?.() })
+  const clock = setInterval(() => turn(() => W.tick()), 20000); clock.unref(); turn(() => W.tick())
+  net.stop = () => new Promise(ok => { clearInterval(clock); W.stop(); server.close(ok); server.closeAllConnections?.() })
   return net
 }
-module.exports = {start}
+module.exports = {start, workspace}

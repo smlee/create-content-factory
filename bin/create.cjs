@@ -79,7 +79,7 @@ Run npx create-content-factory open inside this folder for the dashboard. It sho
 4. After publishing manually, record separate rows in results.csv at 6, 24, 48 and 72 hours. Use timestamps with time zones. Leave unknown values blank. Compare the same account, metric and age.
 5. Run npx create-content-factory . --day inside this folder for the next local date. Edit factory.json to change platforms.
 
-To have an AI do the research and drafts, ask it to read skill/SKILL.md. To have it finish the setup or bring over another system, ask it to follow skill/setup.md. Your notes go to the company behind the AI you choose. This workspace runs no background jobs and never posts.`)
+To have an AI do the research and drafts, ask it to read skill/SKILL.md. To have it finish the setup or bring over another system, ask it to follow skill/setup.md. Your notes go to the company behind the AI you choose. Nothing runs by itself unless you choose times in the dashboard's settings, and nothing is ever posted for you.`)
   }
   const sections=channels.map(k=>'### '+names[k]+'\n\nAccount and audience:\n\nAngle and reader benefit:\n\nDraft (target up to '+limits[k]+' characters):\n\nReview notes:\n\nRevised copy:\n\nAuthor decision: pending').join('\n\n')
   write(brief,`# ${heading}

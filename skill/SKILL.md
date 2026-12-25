@@ -71,6 +71,8 @@ Run these from the workspace. They need Node.js 18 or newer and at least one sup
 ```sh
 node skill/factory.cjs today
 node skill/factory.cjs morning
+node skill/factory.cjs update
+node skill/factory.cjs watch
 node skill/factory.cjs draft x
 node skill/factory.cjs draft x "The topic" --notes notes.md
 node skill/factory.cjs check x post.txt
@@ -84,7 +86,9 @@ node skill/factory.cjs approve 1 2
 ```
 
 - `today` uses no AI. It shows the day, stage, assignment, distance to the goal and any post worth following up.
-- `morning` researches the web, adds a report to `daily/DATE.md`, then drafts today's post for each platform in `factory.json`.
+- `morning` researches the web, adds a report to `daily/DATE.md`, then drafts today's post for each platform in `factory.json`. `"perDay": {"x": 2}` asks for more than one, and `"sources": ["Reddit"]` names places the report must search.
+- `update` is a shorter look later in the day. It adds only what is new since the report, and the one thing to do next.
+- `watch` looks for new replies to the person's X posts, with a suggested answer for each, and for a post that is taking off. It needs Grok and their X name, and adds nothing when nothing is new.
 - `draft x` with no topic writes the post the plan calls for today, such as an introduction on day 1 or a ranking on day 9. It chooses the topic from the person's own stories and notes, within their subjects. If they have nothing true for it, it asks one question. Run it again for a second post.
 - `draft x "The topic"` writes about something they choose. Either way, it checks platform fit, writes, has it criticized in a separate request, revises, then has it judged up to three times. The result and its verdict go in `daily/DATE.md`.
 - `numbers` reads the public counts on the person's X posts into `results.csv` and `followers.csv`. It needs Grok, because Grok can search X, and their name in `factory.json`: `"accounts": {"x": "name"}`. `morning` runs it first when both are there. Without Grok, they add numbers by hand.
@@ -131,7 +135,7 @@ The script uses the first AI in `ai.order` that is installed. If it fails or rea
 
 Your notes, voice samples and stories are sent to the company behind the AI you choose. Check that company's rules on running its tool on a schedule with a personal plan.
 
-To get the report every morning, have your computer's scheduler run `morning`. The computer has to be on.
+To have these run by themselves, set times in the dashboard's settings, or in `factory.json`: `"schedule": {"report": "08:00", "updates": ["11:00"], "watch": true}`. Nothing runs until the person chooses it. The dashboard runs the schedule, so it has to be open.
 
 ## Guides
 

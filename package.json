@@ -1,6 +1,6 @@
 {
   "name": "create-content-factory",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A local dashboard and AI routine for social posts: research, drafts in your voice, independent review and results. You do the posting.",
   "bin": {"create-content-factory": "bin/create.cjs"},
   "engines": {"node": ">=18"},

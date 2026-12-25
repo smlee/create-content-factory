@@ -40,7 +40,9 @@ Open its instructions and settings first, then its data. If two files disagree, 
 | Follower counts | `followers.csv` | `date,platform,followers`, with platform as `x`, `linkedin` or `threads` |
 | The last seven days of posts and notes | `daily/YYYY-MM-DD.md` | Prevents repeats. Older days can stay where they are |
 
-Some things have no place here: other platforms, scheduled jobs, automatic posting, dashboards and connected apps. List them and say they stay in the old system. Don't build replacements unless asked.
+If the old system runs at set times, or searches set places, offer the same as `schedule`, `perDay` and `sources`. See [SKILL.md](SKILL.md). Leave them off unless the person says yes, because each run uses their AI plan.
+
+Some things have no place here: other platforms, automatic posting, other dashboards and connected apps. List them and say they stay in the old system. Don't build replacements unless asked.
 
 Then show a short plan: what you'll bring over and from which file, what you'll leave, and what you still need to ask.
 

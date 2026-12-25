@@ -79,6 +79,8 @@ Run these inside your folder.
 |---|---|
 | `node skill/factory.cjs today` | Shows the plan, goal and posts doing well. Uses no AI |
 | `node skill/factory.cjs morning` | Numbers, report, then a draft for each platform |
+| `node skill/factory.cjs update` | What changed since the report, and what to do next |
+| `node skill/factory.cjs watch` | Looks for new replies to your X posts |
 | `node skill/factory.cjs draft x` | Today's type of post |
 | `node skill/factory.cjs draft x "A topic" --notes file.md` | A topic you choose |
 | `node skill/factory.cjs numbers` | Reads your X numbers |
@@ -92,14 +94,43 @@ Run these inside your folder.
 
 ### Every morning, by itself
 
-Content Factory doesn't schedule anything. To get the report each day, have your computer's scheduler run `morning`. For example, with cron at 8 AM:
+Everything here is off until you choose it in **Settings, Every day**. The dashboard runs it, so keep the dashboard open.
 
-```text
-0 8 * * * cd /home/you/my-content && /bin/bash -lc "node skill/factory.cjs morning"
+| Choice | What happens |
+|---|---|
+| Report and drafts | The full report at the time you pick, then your drafts. If the dashboard was closed at that time, it runs when you open it, for up to 12 hours |
+| What's new since the report | A shorter look at each time you add. A missed one is skipped |
+| New replies on X, every hour | Checks your X posts at half past each hour. Needs Grok and your X name. It adds something only when there's a new reply or a post is doing well |
+| Drafts a day | One, two or three for each platform. The second and third use a different type of post |
+| Where to look | Places the report always searches. The report says what it found in each, or why it couldn't look |
+
+The same choices in `factory.json`:
+
+```json
+"schedule": { "report": "08:00", "updates": ["11:00", "17:00"], "watch": true },
+"perDay": { "x": 2 },
+"sources": ["Reddit", "YouTube", "Hacker News"]
 ```
 
-The computer has to be on, and each run uses your AI plan. Check that the AI's company allows scheduled use on your plan.
+Times are your computer's local time. Each run uses your AI plan, and the hourly check runs up to 24 times a day. Check that the AI's company allows scheduled use on your plan.
+
+### Open the dashboard when the computer starts
+
+Add `npx create-content-factory open /full/path/to/my-content` to your computer's startup apps. On Linux with systemd, save this as `~/.config/systemd/user/content-factory.service`, with your own folder and the `PATH` that `echo $PATH` shows:
+
+```ini
+[Unit]
+Description=Content Factory
+[Service]
+Environment=PATH=/your/path/here
+ExecStart=/usr/bin/env npx --yes create-content-factory open %h/my-content --port 4747
+Restart=on-failure
+[Install]
+WantedBy=default.target
+```
+
+Then run `systemctl --user enable --now content-factory`. To see the code for a new device, run `journalctl --user -u content-factory`.
 
 ## Updating
 
-A workspace keeps its own copy of `skill/`, so your changes stay. To get newer instructions, make a new workspace, compare the two `skill/` folders and copy over what you want.
+A workspace keeps its own copy of `skill/`, so your changes stay. If **Every day** is missing from Settings, that copy is from an older version. To get newer instructions, make a new workspace, compare the two `skill/` folders and copy over what you want.

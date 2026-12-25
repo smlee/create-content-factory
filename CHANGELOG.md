@@ -8,6 +8,18 @@ To get the newest version, stop the dashboard, then run this in your workspace f
 npx create-content-factory@latest open
 ```
 
+## 0.3.0 - 2026-12-25
+
+### Added
+
+- The dashboard can be opened through Tailscale, so you can use it away from home.
+- **Every day**, in Settings: choose when the report and drafts run, add shorter updates later in the day, and check X every hour for new replies. All of it is off until you turn it on.
+- **What's changing** in the report: up to three shifts across your subjects, comparing this week with last week.
+- **Where to look:** name the places the report must search. It says what it found in each one.
+- Two or three drafts a day for a platform, each a different type of post.
+
+To get these in a workspace you already have, copy the new `skill/` folder into it. If you changed files in your copy, compare them first.
+
 ## 0.2.1 - 2026-12-24
 
 ### Fixed
