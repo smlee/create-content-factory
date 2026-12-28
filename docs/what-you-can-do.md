@@ -4,7 +4,7 @@ Each of these works on its own. You don't need to use everything.
 
 ## Know what to post today
 
-Choose **Get today's report** on Today. It finds what people are asking about in your subjects this week and explains why each one fits you, with links. You also get a draft for each of your platforms, based on that day's step in the plan.
+Choose **Get today's report** on Today. It finds what people are asking about in your subjects this week and explains why each one fits you, with links. It also lists pages worth reading and tools to try, each with a link. You get a draft for each of your platforms too, based on that day's step in the plan.
 
 ![The report, with topics on the left and why one fits you on the right](images/report.png)
 
@@ -21,6 +21,16 @@ Choose **Get today's report** on Today. It finds what people are asking about in
 
 Open a topic in Library and draft it once for X, once for LinkedIn and once for Threads. Each draft is written for the people there. If an idea doesn't belong on a platform, it says so and tells you why.
 
+## Turn a post into a carousel
+
+Choose **Make it a carousel** on a post in To do, or **Draft a carousel** on a topic in Library. You get 6 to 12 slides, checked the same way as any draft. Change any of the words, then save a PDF for LinkedIn or pictures for X and Threads.
+
+![A carousel draft, with its slides under the post](images/carousel.png)
+
+## Get several posts from one long piece
+
+In Library, choose **Find posts in a longer piece** and paste an article, a talk or a transcript of yours. Each idea that works alone becomes a topic, in your exact words, ready to draft.
+
 ## Answer its questions
 
 When a post needs a fact only you know, it asks instead of guessing. Answer in your own words and choose **Save and write it again**. Your answer joins your true stories, so later drafts can use it too.
@@ -29,7 +39,7 @@ When a post needs a fact only you know, it asks instead of guessing. Answer in y
 
 ## Join conversations worth joining
 
-The report lists people already talking about your subjects, with what you could add. Open the link, write your own reply, then mark it done.
+The report lists people already talking about your subjects, with two ways you could reply. Open the link, reply in your own words, then mark it done.
 
 ## Find stories you forgot you had
 
@@ -49,6 +59,10 @@ Drag or paste them onto a draft. You can add several, change their order, replac
 
 ![The Results page, with one post at 3.9 times the usual](images/results.png)
 
+**What your posts show** goes further. **Review my posts** finds what your stronger posts have in common, and leaves out anything your numbers don't agree with.
+
+![What your posts show, with what to do more of and which openings did best](images/shows.png)
+
 **Today** also compares the last 7 days with the 7 days before, for each platform.
 
 With Grok, your X numbers fill in by themselves. For LinkedIn, open your analytics there, choose **Export**, then ask your AI:
@@ -56,6 +70,10 @@ With Grok, your X numbers fill in by themselves. For LinkedIn, open your analyti
 ```text
 Add the posts in this LinkedIn export to results.csv and the follower counts to followers.csv. Follow skill/setup.md. The file is PATH.
 ```
+
+## Fix your LinkedIn profile
+
+In Results, choose **Score it** and paste your copied profile page. You get a score out of 100, what to change first, and a headline and About section to choose from.
 
 ## Make it write more like you
 

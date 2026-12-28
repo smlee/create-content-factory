@@ -108,7 +108,7 @@ test('reviewers get the measurement, from numbered samples and own posts', () =>
 
 const auto = (d, date, p = 'x') => { fs.writeFileSync(d + '/stories.md', "- Then I raised my rate in March. Two left."); return run(d, 'draft', p, '--date', date) }
 test('the plan decides the type of post for every day', () => {
-  const want = {1: 'Introduction', 2: 'Story', 5: 'Invitation', 6: 'Story', 7: 'Introduction', 8: 'List', 9: 'Ranking', 10: 'Wrong instruction', 11: 'Quote', 12: 'Costly mistake', 13: 'Before and after', 14: 'Story', 15: 'Second version', 16: 'Second version', 17: 'Winning format again', 19: 'Winning format again', 20: 'Reader question', 21: 'Story', 23: 'Winning format again', 25: 'Own post again', 27: 'Introduction', 30: 'Honest recap', 31: 'Winning format again', 55: 'Winning format again', 56: 'Honest recap'}
+  const want = {1: 'Introduction', 2: 'Story', 3: 'Tutorial', 4: 'Trend', 5: 'Invitation', 6: 'Story', 7: 'Introduction', 8: 'List', 9: 'Ranking', 10: 'Wrong instruction', 11: 'Quote', 12: 'Costly mistake', 13: 'Before and after', 14: 'Story', 15: 'Second version', 16: 'Second version', 17: 'Winning format again', 19: 'Winning format again', 20: 'Reader question', 21: 'Tutorial', 24: 'Tutorial', 28: 'Trend', 29: 'Story', 23: 'Winning format again', 25: 'Own post again', 27: 'Introduction', 30: 'Honest recap', 31: 'Winning format again', 55: 'Winning format again', 56: 'Honest recap'}
   const d = box(); for (const [n, t] of Object.entries(want)) assert.match(day(d, new Date(Date.UTC(2027, 0, +n)).toISOString().slice(0, 10)), new RegExp(`^Post type: ${t}$`, 'm'), 'day ' + n)
 })
 test('draft without a topic follows the plan, and a second one differs', () => {
@@ -173,11 +173,97 @@ test('more than one draft a day, each a different type, and chosen sources are p
   assert.match(run(d, 'morning', '--date', '2027-01-08').all, /type: List[\s\S]*PASSED[\s\S]*type: Question[\s\S]*PASSED/)
 })
 test('the X check reports each reply once, and only real, recent ones from other people', () => {
-  const u = (w, ms) => `https://x.com/${w}/status/${idAt(ms)}`, reply = (url, text) => ({url, text, about: 'pricing', reply: 'Yes.'}), watch = d => run(d, 'watch', '--date', '2027-01-05').all
+  const u = (w, ms) => `https://x.com/${w}/status/${idAt(ms)}`, reply = (url, text) => ({url, text, about: 'pricing', type: 'Add a number', reply: 'Yes.', other: 'It does.', otherType: 'One line'}), watch = d => run(d, 'watch', '--date', '2027-01-05').all
   const got = {posts: [{url: u('me', 24 * H), topic: 'P', views: 9, replies: 1}], replies: [reply(u('ann', H), '## Does it\nwork?'), reply(u('Me', H), 'mine'), reply(u('old', 90 * H), 'stale'), reply('https://evil.example/a/status/1234567890123456', 'bad'), reply(u('blank', H), ' ')]}
   const d = withGrok('x'), f = d + '/g.cjs'; fs.writeFileSync(f, `console.log(${JSON.stringify(JSON.stringify(got))})`)
-  assert.match(watch(d), /Found 1 new reply\./); assert.match(file(d), /Check\n\n### Replies to answer\n\n#### Does it work\?\n\nWho: @ann\nWhy now: A reply on your post about pricing\nLink: https:\/\/x\.com\/ann\/status\/\d+\nReply: Yes\./); assert.doesNotMatch(file(d), /mine|evil|stale/)
+  assert.match(watch(d), /Found 1 new reply\./); assert.match(file(d), /Check\n\n### Replies to answer\n\n#### Does it work\?\n\nWho: @ann\nWhy now: A reply on your post about pricing\nLink: https:\/\/x\.com\/ann\/status\/\d+\nReply type: Add a number\nReply: Yes\.\nOther type: One line\nOther reply: It does\./); assert.doesNotMatch(file(d), /mine|evil|stale/)
   const was = file(d); assert.match(watch(d), /Nothing new/); assert.equal(file(d), was)
   fs.writeFileSync(d + '/results.csv', [head, ...[1, 2, 3, 4, 5].map(i => `x,me,https://x.com/me/status/${idAt((60 + i) * H)},,,,24,100,,,,,`), `x,me,${u('me', 30 * H)},,,,24,520,,,,,`].join('\n')); assert.match(watch(d), /1 post doing well/); assert.match(file(d), /5\.2× your usual/); assert.match(watch(d), /Nothing new/)
   fs.writeFileSync(f, "console.log('UNAVAILABLE')"); assert.equal(run(d, 'watch').status, 1)
+})
+
+const deck = n => Array.from({length: n}, (_, i) => `### ${i + 1}. Head\nText.`).join('\n'), withDeck = n => `const D='## Post\\nhello there\\n\\n## Slides\\n'+${JSON.stringify(deck(n))}+'\\n\\n## Opening\\nThe Receipt';` + OK.replace('draft:P', 'draft:D').replace('revise:P', 'revise:D')
+test('a carousel is written, reviewed and counted, and an ordinary draft never sees the format', () => {
+  const d = two(withDeck(8)), r = run(d, 'draft', 'linkedin', 'A topic', '--carousel', '--date', '2027-01-05'); assert.match(r.all, /PASSED/); const dir = `${d}/runs/${id(r)}`
+  assert.ok(fs.existsSync(dir + '/inputs/format.md')); assert.match(file(d), /### Slides\n#### 1\. Head/)
+  const {slides} = require('./factory.cjs'); assert.deepEqual(slides(fs.readFileSync(dir + '/post.md', 'utf8'))[0], {head: 'Head', text: 'Text.'}); assert.deepEqual(slides('## Slides\n### 2.5 hours\nx')[0].head, '2.5 hours')
+  assert.match(run(two(withDeck(4)), 'draft', 'linkedin', 'A topic', '--carousel').all, /FAILED/); assert.match(run(two(OK), 'draft', 'linkedin', 'A topic', '--carousel').all, /No AI could finish "draft"/)
+  assert.ok(!fs.existsSync(`${two(OK) && d}/runs/${id(run(d, 'draft', 'x', 'A topic'))}/inputs/format.md`))
+})
+const PROMPT = "const p=process.argv[2];", solo = (body, more = {}) => { const d = box({...more, ai: {order: ['one'], custom: {one: [process.execPath, 'one.cjs', '{prompt}']}}}); fs.writeFileSync(d + '/one.cjs', PROMPT + body); const c = JSON.parse(fs.readFileSync(d + '/factory.json')); c.ai.custom.one[1] = d + '/one.cjs'; fs.writeFileSync(d + '/factory.json', JSON.stringify(c)); return d }
+test('a review keeps only what the numbers agree with, and the next draft sees which openings did well', () => {
+  const views = [900, 800, 700, 100, 90, 80, 70, 60, 50], say = {posts: views.map((_, i) => ({n: i + 1, opening: i < 3 ? 'the receipt' : i < 6 ? 'Story Cold Open' : 'Nonsense', format: 'Story'})), more: [{do: 'Show proof.', saw: 'x', posts: [1, 2, 3]}, {do: 'Wrong way.', posts: [7, 8, 9]}, {do: 'Too few.', posts: [1, 2]}], stop: [{do: 'Fewer of these.', posts: [7, 8, 9]}, {do: 'Not low.', posts: [1, 2, 3]}], next: 'Try one.'}
+  const d = solo(`console.log(${JSON.stringify(JSON.stringify(say))})`), rows = n => fs.writeFileSync(d + '/results.csv', [head, ...views.slice(0, n).map((v, i) => `x,me,https://e.com/${i},,2027-01-${20 - i}T10:00:00Z,,30,${v},,1,,,"Words ${i}"`)].join('\n'))
+  rows(5); assert.match(run(d, 'review', 'x').all, /at least 6 X posts/); rows(9); const o = run(d, 'review', 'x').all
+  assert.match(o, /Reviewed 9 X posts/); assert.match(o, /An early look/); assert.match(o, /Show proof/); assert.match(o, /Fewer of these/); assert.doesNotMatch(o, /Wrong way|Too few\.|Not low|Nonsense/); assert.match(o, /The Receipt: 8\.9× your typical post, 3 posts/)
+  fs.writeFileSync(d + '/one.cjs', PROMPT + `if(/Write one post/.test(p)&&!/The Receipt: 8\\.9× their typical post, from 3 posts/.test(p))process.exit(8);console.log(/Decide whether this topic/.test(p)?'FIT':/Write one post|^Fix the post/m.test(p)?'## Post\\nhi':'VERDICT: PASS\\nMUST: true yes, voice yes, clear yes, fits yes, new yes\\nSTRENGTHS: opening yes, specific yes, payoff yes, reply no, theirs no\\nAUTOMATIC: None')`); assert.match(run(d, 'draft', 'x', 'A topic').all, /PASSED/)
+})
+test('a longer piece gives only words that are in it', () => {
+  const quote = 'I raised my rate and two of nine clients left', d = solo(`console.log(${JSON.stringify([{title: 'Real', quote, opening: 'The Receipt'}, {title: 'Fake', quote: 'words that are not in the piece at all'}].map(o => JSON.stringify(o)).join('\n'))})`)
+  fs.writeFileSync(d + '/p.md', `# Talk\n${quote}.\n${'More words follow here. '.repeat(30)}`); const o = run(d, 'repurpose', 'p.md').all; assert.match(o, /Found 1 post\. That is thin/); assert.doesNotMatch(o, /Fake/); assert.equal(JSON.parse(fs.readFileSync(`${d}/runs/${o.match(/Ideas ID: (\S+)/)[1]}/ideas.json`)).ideas[0].opening, 'The Receipt')
+  fs.writeFileSync(d + '/s.md', 'Too short.'); assert.match(run(d, 'repurpose', 's.md').all, /Use draft instead/)
+})
+test('a profile is scored out of what could be seen, and a made-up number is thrown out', () => {
+  const ids = [...fs.readFileSync(path.join(__dirname, 'profile.md'), 'utf8').matchAll(/^- (\w+) \((\d+)\)/gm)]; assert.equal(ids.reduce((n, m) => n + +m[2], 0), 100)
+  const got = {items: ids.map(m => ({id: m[1], score: ['photo', 'banner'].includes(m[1]) ? null : 2, why: 'w', fix: 'f'})), headlines: ['I help 14 cafes', 'I help 900 cafes', 'x'.repeat(221)], about: 'Plain words.'}, d = solo(`console.log(${JSON.stringify(JSON.stringify(got))})`)
+  fs.writeFileSync(d + '/me.txt', 'Dana, bookkeeper for 14 cafes. '.repeat(10)); const o = run(d, 'profile', 'me.txt').all; assert.match(o, /20 of 88 points\. 12 points weren't scored/); assert.match(o, /14 cafes/); assert.doesNotMatch(o, /900|xxx/); run(d, 'profile', 'me.txt'); assert.equal(JSON.parse(fs.readFileSync(d + '/linkedin-profile.json')).was.score, 20)
+})
+
+const SRC = require('./sources.cjs'), NOW = Date.parse('2027-01-20T12:00:00Z')
+test('a source is an address to read or a place to search, and never a private address', () => {
+  assert.equal(SRC.address('github.com/openai/codex'), 'https://api.github.com/repos/openai/codex/releases/latest'); assert.equal(SRC.address('latent.space'), 'https://latent.space/'); assert.equal(SRC.address('Product Hunt'), 'https://www.producthunt.com/feed')
+  for (const s of ['Reddit', 'GitHub releases', 'localhost:4747', 'http://192.168.1.1/x', 'https://10.0.0.1', 'https://nas.local/feed', 'https://me:pw@e.com']) assert.equal(SRC.address(s), '', s)
+})
+test('reads both kinds of feed', () => {
+  const [a] = SRC.entries('<rss><channel><title>No</title><item><title><![CDATA[Rates & <b>you</b>]]></title><link>https://e.com/a</link><pubDate>Tue, 19 Jan 2027 10:00:00 GMT</pubDate><description>&lt;p&gt;Hi&lt;/p&gt;</description></item></channel></rss>', 'https://e.com')
+  assert.deepEqual([a.title, a.url, a.text, new Date(a.at).toISOString()], ['Rates & you', 'https://e.com/a', 'Hi', '2027-01-19T10:00:00.000Z'])
+  const [b] = SRC.entries('<feed><entry><title>B</title><link rel="self" href="/no"/><link rel="alternate" href="/b"/><updated>2027-01-19T10:00:00Z</updated></entry></feed>', 'https://e.com/x'); assert.equal(b.url, 'https://e.com/b')
+  assert.ok(SRC.isFeed('<?xml version="1.0"?><!-- hi --><rss>')); assert.ok(!SRC.isFeed('<!doctype html><html>'))
+})
+test('a search result needs a public link and a date in the last two weeks', () => {
+  const item = (url, date) => ({title: 't', url, date, finding: 'f'}), [s] = SRC.searched(JSON.stringify({sources: [{name: 'Reddit', items: [item('https://e.com/a', '2027-01-19'), item('https://e.com/old', '2026-12-01'), item('https://e.com/no'), item('http://localhost/x', '2027-01-19'), item('https://e.com/later', '2027-03-01')]}]}), NOW)
+  assert.deepEqual(s.items.map(i => i.url), ['https://e.com/a']); assert.equal(SRC.searched('sorry', NOW), null)
+})
+test('broken links are marked, and reading without a working, recent link is left out', async () => {
+  const item = (t, date, url) => `### ${t}\nDate: ${date}\nLink: ${url}\n\n`, text = `## Do this today\nGo\n\n## Worth reading\n${item('Good', '2027-01-19', 'https://e.com/a')}${item('Dead', '2027-01-19', 'https://e.com/dead')}${item('Old', '2026-11-01', 'https://e.com/b')}## Worth posting about\n### T\nLink: https://e.com/dead\n`
+  const r = await SRC.checked(text, NOW, async u => u.endsWith('dead')); assert.match(r.text, /### Good/); assert.doesNotMatch(r.text, /### (Dead|Old)/); assert.match(r.text, /### T\nBroken link: https:\/\/e\.com\/dead/); assert.deepEqual([r.links, r.bad, r.left], [3, 1, 2])
+  assert.match((await SRC.checked('## Tools to try\n### T\nLink: https://e.com/dead\n\n## Follow up\nx', NOW, async () => true)).text, /^## Tools to try\nNothing held up today\.\n\n## Follow up/)
+  const off = await SRC.checked(text, NOW, async () => true); assert.ok(off.offline); assert.equal(off.text, text, 'no connection is not three broken links')
+})
+test('the report is given what the sources said, and still runs when that search fails', () => {
+  const found = JSON.stringify({sources: [{name: 'Reddit', items: [{title: 'A real question', url: 'https://e.com/q', date: new Date().toISOString().slice(0, 10), finding: 'f'}]}]}), go = say => {
+    const d = two(`if(job==='research')fs.writeFileSync('../../seen',p);` + OK), f = d + '/one.cjs', c = JSON.parse(fs.readFileSync(d + '/factory.json'))
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('if(job!==', () => `if(/Search the places in/.test(p)){${say};process.exit(0)}if(job!==`)); fs.writeFileSync(d + '/factory.json', JSON.stringify({...c, sources: ['Reddit', 'X'], ai: {...c.ai, order: ['one']}}))
+    const r = run(d, 'morning', '--date', '2027-01-05'); return [r.all, fs.readFileSync(d + '/seen', 'utf8')]
+  }
+  const [a, seen] = go(`console.log(${JSON.stringify(found)})`); assert.match(a, /sources: one/); assert.match(seen, /Searched by one[\s\S]*A real question\. https:\/\/e\.com\/q/)
+  const [b, none] = go('process.exit(1)'); assert.match(b, /Could not search Reddit separately[\s\S]*research: one/); assert.match(none, /Not searched yet\s+Reddit\. Search these yourself/)
+})
+
+const REPORT = '## 08:00 Report\n\n### Do this today\nGo\n\n### Worth teaching\n#### Sort your invoices\nSubject: taxes\nSteps: Open the sheet and press the new sort button.\nLink: https://e.com/how\n\n### Conversations to join\n#### Private\nx'
+test('a tutorial comes from the report, not from their own stories', () => {
+  const pick = (subject, from) => OK.replace(/pick:'.*?',research/, `pick:'SUBJECT: ${subject}\\nFROM: ${from}\\nTOPIC: Sorting\\nLINK: https://e.com/how',research`), make = (body, report = REPORT) => { const d = two(body, body), c = JSON.parse(fs.readFileSync(d + '/factory.json')); fs.writeFileSync(d + '/factory.json', JSON.stringify({...c, subjects: ['pricing', 'taxes', 'hiring', 'tools']})); fs.writeFileSync(d + '/daily/2027-01-08.md', report); fs.writeFileSync(d + '/stories.md', '- I raised my rate in March.'); return [run(d, 'draft', 'x', '--type', 'Tutorial', '--date', '2027-01-09').all, d] }
+  const [good, d] = make(pick('taxes', 'Open the sheet and press the new sort button')); assert.match(good, /type: Tutorial\. Choosing a topic from the report\.[\s\S]*PASSED/)
+  const dir = d + '/runs/' + fs.readdirSync(d + '/runs').find(r => /-x-/.test(r)), found = fs.readFileSync(dir + '/inputs/found.md', 'utf8'); assert.match(found, /Sort your invoices/); assert.doesNotMatch(found, /Private/)
+  assert.match(make(pick('taxes', 'I raised my rate in March'))[0], /No AI could finish "pick"/); assert.match(make(pick('taxes', 'x y z w'), 'nothing')[0], /needs a report from the last three days/)
+  assert.match(run(d, 'draft', 'x', '--type', 'Poem').all, /Choose one of: Introduction/)
+})
+test('subjects take turns, and earlier drafts are listed so they are not told again', () => {
+  const d = two(OK), c = JSON.parse(fs.readFileSync(d + '/factory.json')); fs.writeFileSync(d + '/factory.json', JSON.stringify({...c, subjects: ['pricing', 'taxes', 'hiring']})); auto(d, '2027-01-08'); auto(d, '2027-01-08')
+  const last = fs.readdirSync(d + '/runs').map(r => d + '/runs/' + r).sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).at(-1)
+  assert.match(fs.readFileSync(last + '/inputs/profile.md', 'utf8'), /Longest since a post, first: taxes; hiring; pricing/); assert.match(fs.readFileSync(last + '/inputs/used.md', 'utf8'), /2027-01-08, X, pricing, waiting: hello there/)
+})
+const scout = (d, o, extra = '') => { const f = d + '/one.cjs'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(if\(\/Choose the best.*?)?if\(job!==/, () => `if(/Choose the best places/.test(p)){fs.writeFileSync('../../asked',p);console.log(${JSON.stringify(JSON.stringify(o))});process.exit(0)}if(/Search the places in/.test(p)){console.log(${JSON.stringify(extra || '{"sources":[]}')});process.exit(0)}if(job!==`)) }
+const nurse = (o, {body = OK, set = {}, extra} = {}) => { const d = two(body), c = JSON.parse(fs.readFileSync(d + '/factory.json')); scout(d, o, extra); fs.writeFileSync(d + '/factory.json', JSON.stringify({...c, subjects: ['Night shift nursing'], reader: 'Nurses', sources: ['Mine'], ai: {...c.ai, order: ['one']}, ...set})); return d }
+const look = d => JSON.parse(fs.readFileSync(d + '/places.json')), at = (d, date) => run(d, 'report', '--date', date).all, names = d => look(d).places.map(p => p.place)
+test('places are found for their own subjects, and reviewed weekly without touching the ones they chose', () => {
+  const d = nurse({places: ['r/nursing', 'Allnurses', 'Mine', 'a, b'].map(place => ({place, why: 'w'}))}); assert.match(at(d, '2027-01-05'), /best places[\s\S]*r\/nursing/); assert.deepEqual(names(d), ['r/nursing', 'Allnurses']); assert.match(fs.readFileSync(d + '/asked', 'utf8'), /Night shift nursing[\s\S]*Nurses/)
+  assert.deepEqual(JSON.parse(fs.readFileSync(d + '/factory.json')).sources, ['Mine']); assert.doesNotMatch(at(d, '2027-01-08'), /best places/)
+  scout(d, {places: [{place: 'Nurse Forum', why: 'w'}], dropped: [{place: 'r/nursing', why: 'quiet'}]}); assert.match(at(d, '2027-01-12'), /best places/); assert.deepEqual(names(d), ['r/nursing', 'Allnurses', 'Nurse Forum'], 'two weeks to prove itself')
+})
+test('a place that gives little is replaced, and one they removed never returns', () => {
+  const today = new Date().toISOString().slice(0, 10), link = 'https://e.com/q', d = nurse({places: [{place: 'Good', why: 'w'}, {place: 'New', why: 'w'}, {place: 'Hated', why: 'w'}], dropped: [{place: 'Poor', why: 'quiet'}]}, {body: OK.replace("Go'", `Go\\n${link}'`), extra: JSON.stringify({sources: [{name: 'Good', items: [{title: 't', url: link, date: today, finding: 'f'}]}]})})
+  fs.writeFileSync(d + '/places.json', JSON.stringify({about: 'Night shift nursing|Nurses', at: '2026-01-01', places: ['Good', 'Poor'].map(place => ({place, why: 'w', since: '2026-01-01'})), dropped: [{place: 'Hated', by: 'you', why: 'x'}], runs: [], other: {}}))
+  at(d, today); assert.deepEqual(names(d), ['Good', 'New']); assert.equal(look(d).dropped.at(-1).why, 'quiet'); assert.deepEqual(look(d).runs[0].seen.Good, [1, [link]])
+  fs.writeFileSync(d + '/places.json', JSON.stringify({...look(d), at: '2026-01-01', places: [{place: 'Good', why: 'w', since: '2026-01-01'}]})); at(d, today); assert.match(fs.readFileSync(d + '/asked', 'utf8'), /Good \(since 2026-01-01\): checked 1 times, 1 offered, 1 in the report, 0 opened/)
 })

@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const {spawn, execFile} = require('node:child_process')
 const HOUR = 36e5, SITE = {'x.com': 'x', 'twitter.com': 'x', 'linkedin.com': 'linkedin', 'threads.net': 'threads', 'threads.com': 'threads'}
 const TYPES = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'}
-const FILES = {'/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'], '/font.woff2': ['font.woff2', 'font/woff2']}
+const FILES = {'/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/slides.js': ['slides.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'], '/font.woff2': ['font.woff2', 'font/woff2']}
 class Refused extends Error {}
 const no = m => { throw new Refused(m) }
 
@@ -61,18 +61,24 @@ function workspace(root) {
       const ids = [...out.matchAll(/^Draft ID: (\S+)/gm)].map(m => m[1]), trouble = line(err) || out.match(/^No \w+ draft: .+$/gm)?.join(' ')
       if (ids.length && job.topic) saveNotes(n => { for (const id of ids) n.drafts[id] = {...n.drafts[id], topic: job.topic} })
       if (code && trouble || code === null) Object.assign(job, {state: 'failed', message: trouble || 'It stopped before it finished.'})
-      else { if (job.kind === 'learn') job.message = line(out.split('\n').slice(1).join(' ')); if (job.kind === 'numbers') job.message = out.match(/^Added \d+ .*$/m)?.[0]; if (job.kind === 'watch') job.message = out.match(/^Found \d+ .*$/m)?.[0] || (job.auto ? '' : 'Nothing new on X.'); if (job.kind === 'notes') { const n = +out.match(/^Found (\d+)/m)?.[1] || 0; job.message = n ? `Found ${n}. Check ${n === 1 ? 'it' : 'them'} in Library.` : out.match(/^No .*$/m)?.[0] || `Nothing new to use.${/more to read/.test(out) ? ' There are more notes to read.' : ''}` } jobs.splice(jobs.indexOf(job), 1); if (job.message) said = {id: job.id, text: job.message} }
+      else { if (job.kind === 'learn') job.message = line(out.split('\n').slice(1).join(' ')); if (job.kind === 'numbers') job.message = out.match(/^Added \d+ .*$/m)?.[0]; if (job.kind === 'watch') job.message = out.match(/^Found \d+ .*$/m)?.[0] || (job.auto ? '' : 'Nothing new on X.'); if (job.kind === 'notes') { const n = +out.match(/^Found (\d+)/m)?.[1] || 0; job.message = n ? `Found ${n}. Check ${n === 1 ? 'it' : 'them'} in Library.` : out.match(/^No .*$/m)?.[0] || `Nothing new to use.${/more to read/.test(out) ? ' There are more notes to read.' : ''}` } if (job.kind === 'review') job.message = (out.match(/^(Reviewed|A review needs) .*$/m)?.[0] || '').replace(/^Reviewed .*$/, `$& It’s in Results.`); if (job.kind === 'profile') job.message = out.match(/^Your LinkedIn profile: .*$/m)?.[0]; if (job.kind === 'repurpose') job.message = takeIdeas(out) || out.match(/^Found nothing .*$/m)?.[0]; jobs.splice(jobs.indexOf(job), 1); if (job.message) said = {id: job.id, text: job.message} }
       next()
     }
     child.on('error', () => end(null)); child.on('close', end)
   }
   let said
+  // Ideas found in a longer piece become topics, with the person's own words already in them.
+  function takeIdeas(out) {
+    const id = /^Ideas ID: ([\w-]+)$/m.exec(out)?.[1], got = id && parse(path.join('runs', id, 'ideas.json'), null); if (!got) return ''
+    saveNotes(n => { n.topics.unshift(...got.ideas.map(i => ({id: crypto.randomUUID().slice(0, 8), title: i.title, subject: i.subject, note: i.quote, gist: '', link: '', from: got.from ? `Your piece “${got.from}”` : 'Your piece', hook: i.opening, ratings: [null, null, null, null, null, null], at: Date.now()}))) })
+    return `${out.match(/^Found \d+ posts?\..*$/m)?.[0] || 'Found some posts.'} ${got.ideas.length === 1 ? 'It’s' : 'They’re'} in Library.`
+  }
   const stopJob = () => { if (!child) return; try { process.platform === 'win32' ? execFile('taskkill', ['/pid', child.pid, '/T', '/F']) : process.kill(-child.pid) } catch {} }
 
   /* ---------- reading ---------- */
   const heads = (t, mark) => t.split(new RegExp(`^${mark} `, 'm')).slice(1).map(s => { const [h, ...b] = s.split('\n'); return [h.trim(), b.join('\n').trim()] })
   const key = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12)
-  const GROUPS = {'Replies to answer': 'reply', 'What\'s changing': 'trend', 'Worth posting about': 'topic', 'What readers asked': 'asked', 'Follow up': 'follow', 'Conversations to join': 'join'}
+  const GROUPS = {'Replies to answer': 'reply', 'Worth reading': 'read', 'Trending conversations': 'talk', 'Tools to try': 'tool', 'What\'s changing': 'trend', 'Worth teaching': 'teach', 'Worth posting about': 'topic', 'What readers asked': 'asked', 'Follow up': 'follow', 'Conversations to join': 'join'}
   function reports() {
     if (!fs.existsSync(at('daily'))) return []
     const all = []
@@ -82,7 +88,7 @@ function workspace(root) {
       for (const [name, group] of Object.entries(GROUPS)) for (const [title, text] of heads(parts[name] || '', '####')) {
         const v = {}, links = []; let last
         for (const l of text.split('\n')) { const m = /^[-*]?\s*\**([A-Z][a-z]+(?: [a-z]+)?)\**: *\**\s*(.*)$/.exec(l); if (m) { last = m[1].toLowerCase(); if (last === 'link') links.push(...(m[2].match(/https?:\/\/[^\s)>\]]+/g) || [])); else v[last] = m[2] } else if (l.trim() && last && last !== 'link') v[last] += '\n' + l.trim(); else if (l.trim()) v.more = (v.more ? v.more + '\n' : '') + l.trim() }
-        items.push({id: key(f + time + name + title), group, title, links, subject: v.subject || '', who: v.who || '', now: v['why now'] || '', you: v['why you'] || '', objection: v.objection || '', platform: v.platform || '', reply: v.reply || '', missing: v.missing || '', fresh: v.new || '', changed: v['what changed'] || '', compared: v.compared || '', more: v.more || ''})
+        items.push({id: key(f + time + name + title), group, title, links, subject: v.subject || '', who: v.who || '', now: v['why now'] || '', you: v['why you'] || '', objection: v.objection || '', platform: v.platform || '', reply: v.reply || '', kind: v['reply type'] || '', other: v['other reply'] || '', otherKind: v['other type'] || '', missing: v.missing || '', fresh: v.new || '', changed: v['what changed'] || '', compared: v.compared || '', site: v.site || '', on: /\d{4}-\d{2}-\d{2}/.exec(v.date || '')?.[0] || '', what: v.what || '', cost: v.cost || '', steps: v.steps || '', attention: v.attention || '', saying: v['what people say'] || '', broken: v['broken link'] || '', more: v.more || ''})
       }
       const plain = {}; for (const name of Object.keys(GROUPS)) if (parts[name] && !/^#### /m.test(parts[name])) plain[GROUPS[name]] = parts[name]
       // Later looks join the day's report, so there is one place to read.
@@ -93,12 +99,13 @@ function workspace(root) {
     return all.reverse()
   }
   function posts(n, drafts) {
+    const open = {}; if (F.reviewed) for (const v of Object.values(F.reviewed())) for (const [k, l] of Object.entries(v.labels || {})) if (l.opening) open[k] = l.opening
     const by = {}, known = F.examples().filter(e => e.url), times = new Map(F.compare(F.csv(at('results.csv'))).map(p => [F.link(p.url), p]))
     for (const r of F.csv(at('results.csv'))) {
       const id = F.link(r.post_url); if (!id) continue
       const num = k => /^\d[\d,]*$/.test(r[k] || '') ? +r[k].replace(/,/g, '') : null
       const p = by[id] ??= {id: key(id), url: r.post_url, account: r.account, platform: r.platform.toLowerCase(), at: null, notes: '', checks: []}
-      p.at ||= F.postedAt(r) || null; p.notes ||= r.notes; p.checks.push({h: parseFloat(r.hours_since_post) || null, views: num('views') ?? num('impressions'), replies: num('replies'), follows: num('follows')})
+      p.at ||= F.postedAt(r) || null; p.notes ||= r.notes || ''; p.checks.push({h: parseFloat(r.hours_since_post) || null, views: num('views') ?? num('impressions'), replies: num('replies'), follows: num('follows')})
     }
     return Object.entries(by).map(([id, p]) => {
       const e = known.find(e => F.link(e.url) === id), d = e?.draft && drafts.find(d => d.id === e.draft), c = times.get(id)
@@ -107,7 +114,7 @@ function workspace(root) {
       const top = k => p.checks.reduce((m, c) => c[k] == null ? m : Math.max(m ?? 0, c[k]), null), views = top('views'), last = p.checks.findLast(c => c.views === views)
       // An early zero says nothing about now.
       const main = {views, h: last?.h ?? null, replies: top('replies') || (last?.replies ?? null), follows: top('follows') || (last?.follows ?? null)}
-      return {...p, ...main, draft: e?.draft || '', text: e?.final || '', title: e?.final?.split('\n')[0] || p.notes.split(/\. /)[0] || p.url.replace(/^https?:\/\/(www\.)?/, ''), subject: d ? subjectOf(d, n) : '', times: c ? {n: c.times, usual: c.usual, of: c.of, age: c.age, measure: c.measure} : null}
+      return {...p, ...main, reach: !(main.h < 20) && F.reach?.(p.platform, p.at, views) || null, opening: open[id] || '', draft: e?.draft || '', text: e?.final || '', title: e?.final?.split('\n')[0] || p.notes.split(/\. /)[0] || p.url.replace(/^https?:\/\/(www\.)?/, ''), subject: d ? subjectOf(d, n) : '', times: c ? {n: c.times, usual: c.usual, of: c.of, age: c.age, measure: c.measure} : null}
     }).sort((a, b) => (b.at || 0) - (a.at || 0))
   }
   const subjectOf = (d, n) => n.topics.find(t => t.id === n.drafts[d.id]?.topic)?.subject || d.subject
@@ -121,21 +128,24 @@ function workspace(root) {
     const drafts = runs.filter(d => d.state !== 'UNFINISHED').map(d => {
       const m = n.drafts[d.id] || {}, e = ex.get(d.id), status = e?.final ? 'posted' : e?.status === 'rejected' ? 'rejected' : m.status || '', url = e?.url || ''
       const due = status === 'posted' && m.postedAt && Date.now() - m.postedAt > 20 * HOUR && Date.now() - m.postedAt < 7 * 24 * HOUR && !(url && numbered.has(F.link(url)))
-      return {...d, status, url, due, subject: subjectOf(d, n), original: d.text, text: e?.final || m.text || d.text, later: m.later || 0, anyway: !!m.anyway, postedAt: m.postedAt || null, media: m.media || [], topicId: m.topic || ''}
+      return {...d, status, url, due, subject: subjectOf(d, n), original: d.text, text: e?.final || m.text || d.text, ...(d.carousel && {slides: m.slides || d.slides, redone: !!m.slides}), later: m.later || 0, anyway: !!m.anyway, postedAt: m.postedAt || null, media: m.media || [], topicId: m.topic || ''}
     })
     // A newer try at the same thing replaces the one that didn't work, and old ones that didn't work stop asking.
-    const shown = drafts.filter((d, i) => d.status || d.state === 'PASSED' || d.state === 'RUNNING' || !drafts.slice(0, i).some(o => o.date === d.date && o.platform === d.platform && (d.type ? o.type === d.type : !o.type && o.topic === d.topic)) && Date.now() - d.made < 7 * 24 * HOUR)
+    const shown = drafts.filter((d, i) => d.status || d.state === 'PASSED' || d.state === 'RUNNING' || !drafts.slice(0, i).some(o => o.date === d.date && o.platform === d.platform && !o.carousel === !d.carousel && (d.type ? o.type === d.type : !o.type && o.topic === d.topic)) && Date.now() - d.made < 7 * 24 * HOUR)
     const followers = {}; for (const r of F.csv(at('followers.csv'))) { const v = +r.followers.replace(/,/g, ''); if (r.date && r.followers && Number.isFinite(v)) (followers[r.platform.toLowerCase()] ??= {})[r.date] = v }
+    // What each platform says it showed in the last seven days, on the day it was read.
+    const weeks = {}; for (const r of F.csv(at('views.csv'))) { const v = +String(r.views || '').replace(/,/g, ''); if (r.date && r.views && r.platform && Number.isFinite(v)) (weeks[r.platform.toLowerCase()] ??= {})[r.date] = v }
     return {
       date, folder: path.basename(root), subjects: (c.subjects || []).filter(s => String(s).trim()), colors: n.colors, reader: c.reader || '', platforms: c.platforms || [], goal,
       plan: {day: number, total: goal.weeks * 7, stage: get(/^Day \d+ of \d+: (.+)$/m), type: get(/^Post type: (.+)$/m), today: get(/^Today: (.+)$/m), pace: get(/^((?:Ahead of|Behind) an even pace by [\d,]+)/m)},
       ai: order.map(name => ({name, found: Array.isArray(known[name]) && onPath(known[name][0])})), others: Object.keys(known).filter(k => !order.includes(k)),
       drafts: shown, posts: P, topics: n.topics, reports: reports().map(r => ({...r, items: r.items.map(i => ({...i, done: n.report[i.id] || ''}))})),
+      weeks: Object.fromEntries(Object.entries(weeks).map(([k, v]) => [k, Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)])),
       followers: Object.fromEntries(Object.entries(followers).map(([k, v]) => [k, Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)])),
       stories: read('stories.md').split('\n').filter(l => /^[-*] \S/.test(l)).map(l => l.slice(2)), samples: F.samples().length,
       account: F.handle(c), notesFolder: [c.notes].flat().filter(Boolean)[0] || '', found: F.noted().found.filter(o => o.state === 'new').map(o => ({id: o.id, quote: o.quote, subject: o.subject, file: path.basename(o.file)})),
       lessons: F.lessonLines().map(l => { const m = /^- \[(.)\] (\d+)\. (.*?)(?: _Seen in (.*)_)?$/i.exec(l); return m && {n: m[2], state: m[1].toLowerCase(), text: m[3], seen: m[4] || ''} }).filter(Boolean), edits: [...ex.values()].filter(e => e.final && e.ai.trim() !== e.final.trim()).length,
-      schedule: {report: '', updates: [], watch: false, ...c.schedule}, sources: c.sources || [], perDay: c.perDay || {}, routine: !!F.ROUTINE,
+      schedule: {report: '', updates: [], watch: false, ...c.schedule}, sources: c.sources || [], places: (() => { try { return JSON.parse(read('places.json') || '{}').places || [] } catch { return [] } })(), perDay: c.perDay || {}, routine: !!F.ROUTINE, more: F.ROUTINE >= 2, least: F.LEAST, name: c.name || '', patterns: F.patterns ? Object.fromEntries(Object.keys(F.NAMES).map(p => [p, F.patterns(p)])) : {}, reviews: F.reviewed ? Object.fromEntries(Object.entries(F.reviewed()).map(([p, {labels, ...v}]) => [p, {...v, more: v.more.map(x => ({...x, posts: x.posts.map(key)})), stop: v.stop.map(x => ({...x, posts: x.posts.map(key)}))}])) : {}, profile: F.scored?.() || null,
       jobs: jobs.map(({args, notes, key, ...j}) => j), said
     }
   }
@@ -152,11 +162,15 @@ function workspace(root) {
   const platformOf = u => SITE[new URL(u).hostname.replace(/^(www|mobile|m)\./, '')]
   const whole = (v, name) => { const s = String(v ?? '').replace(/[,\s]/g, ''); if (s && !/^\d+$/.test(s)) no(`${name} needs a whole number.`); return s }
   const cell = v => /[",\n]/.test(v = String(v ?? '')) ? `"${v.replace(/"/g, '""')}"` : v
-  const write = (d, p) => { const t = d.topic || p.topic; queue({kind: 'draft', key: `draft-${d.platform}-${t?.id || 'plan'}`, platform: d.platform, topic: t?.id || '', label: t?.title || p.label || '', args: ['draft', d.platform, ...(t ? [t.title.replace(/^-+/, '')] : [])], notes: t ? [t.note, t.gist && `From the link: ${t.gist}`, t.link].filter(Boolean).join('\n\n') : ''}) }
+  const write = (d, p = {}) => { const t = d.topic || p.topic; queue({kind: 'draft', key: `draft-${d.platform}-${t?.id || (d.carousel ? t.title : 'plan')}${d.carousel ? '-carousel' : ''}`, platform: d.platform, topic: t?.id || '', label: t?.title || p.label || '', args: ['draft', d.platform, ...(t ? [t.title.replace(/^-+/, '')] : []), ...(d.carousel ? ['--carousel'] : [])], notes: t ? [t.note, t.hook && `An opening to try: ${t.hook}`, d.text && `The post I already have on this:\n${d.text}`, t.gist && `From the link: ${t.gist}`, t.link].filter(Boolean).join('\n\n') : ''}) }
 
   const actions = {
-    edit: ({id, text}) => { const t = String(text || '').trim() || no('Write something first, or cancel.'); return change(id, m => { m.text = t }) },
-    approve: ({id}) => { const d = draft(id), t = textOf(id), over = F.size(t, d.platform) - F.LIMITS[d.platform]; if (!t) no('There is no post to approve yet.'); if (over > 0) no(`Too long for ${F.NAMES[d.platform]} by ${over}. Edit it first.`); return change(id, m => { m.status = 'ok' }) },
+    edit: ({id, text, slides}) => {
+      const t = String(text || '').trim() || no('Write something first, or cancel.'), list = slides === undefined ? null : (Array.isArray(slides) ? slides : no('Those slides can’t be read.')).map(s => ({head: line(s?.head), text: String(s?.text || '').trim()})).filter(s => s.head || s.text)
+      if (list) { if (!draft(id).carousel) no('That draft has no slides.'); const bad = F.slideFault(list); if (bad) no(bad) }
+      return change(id, m => { m.text = t; if (list) m.slides = list })
+    },
+    approve: ({id}) => { const d = draft(id), t = textOf(id), over = F.size(t, d.platform) - F.LIMITS[d.platform]; if (!t) no('There is no post to approve yet.'); if (over > 0) no(`Too long for ${F.NAMES[d.platform]} by ${over}. Edit it first.`); const bad = d.carousel && F.slideFault(notes().drafts[id]?.slides || d.slides); if (bad) no(`${bad} Edit it first.`); return change(id, m => { m.status = 'ok' }) },
     unapprove: ({id}) => change(id, m => { delete m.status }),
     later: ({id}) => change(id, m => { m.later = Date.now() }),
     skip: ({id}) => change(id, m => { m.status = 'skipped' }),
@@ -180,14 +194,21 @@ function workspace(root) {
       append('stories.md', `- Asked "${d.question}": ${a}`)
       write({platform: d.platform, topic: t || (d.type ? null : {title: d.topic})}, {label: d.type})
     },
-    draft({platform, topic: id}) {
+    draft({platform, topic: id, carousel, from}) {
       platformOk(platform); if (F.samples().length < 3) no('Add at least three posts you wrote first, so drafts can sound like you.')
       if (!id && !(settings().subjects || []).some(s => s.trim())) no('Add a subject first.')
-      write({platform, topic: id && topic(notes(), id)}, {label: 'Today’s post'})
+      if (carousel && !(F.ROUTINE >= 2)) no('Copy the new skill folder into your workspace first.')
+      if (from) { const d = draft(from), n = notes(), t = n.topics.find(t => t.id === n.drafts[from]?.topic); return write({platform, carousel, topic: t || {title: line(d.topic)}, text: textOf(from)}) }
+      if (carousel && !id) no('Choose a topic for it.')
+      write({platform, carousel, topic: id && topic(notes(), id)}, {label: 'Today’s post'})
     },
+    review: ({platform}) => { const n = F.patterns?.(platformOk(platform)).posts || 0; if (n < F.LEAST) no(`This needs at least ${F.LEAST} ${F.NAMES[platform]} posts with numbers.`); queue({kind: 'review', key: `review-${platform}`, label: `What your ${F.NAMES[platform]} posts show`, args: ['review', platform]}) },
+    repurpose: ({text}) => queue({kind: 'repurpose', key: 'repurpose', label: 'Posts inside your piece', args: ['repurpose'], notes: String(text || '').trim() || no('Paste the piece first.')}),
+    profile: ({text}) => queue({kind: 'profile', key: 'profile', label: 'Your LinkedIn profile', args: ['profile'], notes: String(text || '').trim() || no('Paste your profile first.')}),
     report: () => queue({kind: 'report', key: 'report', label: 'Today’s report', args: ['morning']}),
     update: () => queue({kind: 'update', key: 'update', label: 'What changed today', args: ['update']}),
     watch: () => { if (!F.handle(settings())) no('Add your X name first.'); queue({kind: 'watch', key: 'watch', label: 'New replies on X', args: ['watch']}) },
+    placeOff: ({place}) => undoable(['places.json'], () => { const o = JSON.parse(read('places.json') || '{}'), p = (o.places || []).find(p => p.place === place) || no('That place is gone.'); o.places = o.places.filter(x => x !== p); o.dropped = [...(o.dropped || []), {place, why: 'The person removed it.', by: 'you', date: new Date().toISOString().slice(0, 10)}]; fs.writeFileSync(at('places.json'), JSON.stringify(o, null, 1) + '\n') }),
     routine({report, updates, watch, sources, perDay}) {
       const time = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : no('Use a time like 08:00.')
       if (watch && !F.handle(settings())) no('Add your X name first.')
@@ -210,7 +231,7 @@ function workspace(root) {
     item: ({id, as}) => undoable([D], () => {
       const it = reports().flatMap(r => r.items).find(i => i.id === id) || no('That item is gone.'); let made
       saveNotes(n => { const was = n.report[id]; if (['used', 'saved'].includes(was)) return; n.report[id] = ['used', 'saved', 'skip', 'read', 'joined'].includes(as) ? as : no('Unknown choice.')
-        if (as === 'used' || as === 'saved') { made = 'r' + id; n.topics.unshift({id: made, title: it.title, subject: it.subject, note: '', gist: [it.now, it.more].filter(Boolean).join('\n'), link: it.links[0] || '', from: it.who, ...(as === 'saved' && {source: true}), ratings: [null, null, null, null, null, null], at: Date.now()}) } })
+        if (as === 'used' || as === 'saved') { made = 'r' + id; n.topics.unshift({id: made, title: it.title, subject: it.subject, note: '', gist: [it.now, it.what, it.steps, it.saying, ['read', 'tool', 'talk'].includes(it.group) && it.you, it.more].filter(Boolean).join('\n'), link: it.links[0] || '', from: it.who, ...(as === 'saved' && {source: true}), ratings: [null, null, null, null, null, null], at: Date.now()}) } })
       return {id: made}
     }),
     story: ({text}) => { const t = line(text) || no('Write something first.'); return undoable(['stories.md'], () => { append('stories.md', `- ${t}`) }) },
@@ -241,18 +262,19 @@ function workspace(root) {
       })
     },
     followers(counts) {
-      const rows = Object.entries(counts.counts || {}).map(([p, v]) => [platformOk(p), whole(v, 'Followers')]).filter(r => r[1]); if (!rows.length) no('Type at least one count.')
-      return undoable(['followers.csv'], () => { if (!read('followers.csv').trim()) append('followers.csv', 'date,platform,followers'); for (const [p, v] of rows) append('followers.csv', `${day()},${p},${v}`) })
+      const typed = (o, l) => Object.entries(o || {}).map(([p, v]) => [platformOk(p), whole(v, l)]), rows = typed(counts.counts, 'Followers').filter(r => r[1]), views = typed(counts.views, 'Views').filter(r => r[1] !== '' && r[1] != null); if (!rows.length && !views.length) no('Type at least one count.')
+      const put = (f, head, list) => { if (!list.length) return; if (!read(f).trim()) append(f, head); for (const [p, v] of list) append(f, `${day()},${p},${v}`) }
+      return undoable(['followers.csv', 'views.csv'], () => { put('followers.csv', 'date,platform,followers', rows); put('views.csv', 'date,platform,views', views) })
     },
 
-    settings({reader, platforms, goal, order}) {
+    settings({reader, platforms, goal, order, name}) {
       if (platforms && (!Array.isArray(platforms) || !platforms.length || platforms.some(p => !F.NAMES[p]))) no('Keep at least one platform.')
       if (goal?.start && (!/^\d{4}-\d{2}-\d{2}$/.test(goal.start) || isNaN(Date.parse(goal.start)))) no('Use a real date.')
       if (goal?.followers !== undefined && !(Number.isInteger(goal.followers) && goal.followers > 0)) no('The goal needs a whole number.')
       if (goal?.weeks !== undefined && !(Number.isInteger(goal.weeks) && goal.weeks > 0 && goal.weeks <= 104)) no('Use 1 to 104 weeks.')
       if (goal?.platform) platformOk(goal.platform)
       const known = {...F.AI, ...settings().ai?.custom}; if (order && (!Array.isArray(order) || !order.length || order.some(o => !known[o]))) no('Keep at least one AI.')
-      saveSettings(c => { if (typeof reader === 'string') c.reader = line(reader); if (platforms) c.platforms = Object.keys(F.NAMES).filter(p => platforms.includes(p)); if (goal) { c.goal = {...F.GOAL, ...c.goal}; for (const k of ['start', 'followers', 'weeks', 'platform']) if (goal[k] !== undefined) c.goal[k] = goal[k] } if (order) c.ai = {...c.ai, order: [...new Set(order)]} })
+      saveSettings(c => { if (typeof reader === 'string') c.reader = line(reader); if (typeof name === 'string') c.name = line(name).slice(0, 60); if (platforms) c.platforms = Object.keys(F.NAMES).filter(p => platforms.includes(p)); if (goal) { c.goal = {...F.GOAL, ...c.goal}; for (const k of ['start', 'followers', 'weeks', 'platform']) if (goal[k] !== undefined) c.goal[k] = goal[k] } if (order) c.ai = {...c.ai, order: [...new Set(order)]} })
     },
     subject({from, to, color}) {
       const list = (settings().subjects || []).filter(s => s.trim()), name = line(to)
@@ -348,7 +370,7 @@ async function start(root, {port = 4747, exact = false} = {}) {
       if (FILES[p]) { const [f, type] = FILES[p]; return send(res, 200, fs.readFileSync(path.join(__dirname, f)), {'content-type': type, ...(p === '/font.woff2' && {'cache-control': 'max-age=31536000'})}) }
       if (!allowed(req)) return send(res, 401, {error: 'Type the code shown in the terminal.'})
       if (p === '/state') { const t = await turn(() => JSON.stringify(W.state())), tag = `"${crypto.createHash('sha1').update(t).digest('hex')}"`; // an open page reloads itself when the dashboard's own files change
-        const app = {'x-app': ['app.js', 'app.css', 'index.html'].map(f => Math.round(fs.statSync(path.join(__dirname, f)).mtimeMs)).join('-')}
+        const app = {'x-app': ['app.js', 'slides.js', 'app.css', 'index.html'].map(f => Math.round(fs.statSync(path.join(__dirname, f)).mtimeMs)).join('-')}
         return req.headers['if-none-match'] === tag ? send(res, 304, '', app) : send(res, 200, t, {etag: tag, ...app}) }
       const m = /^\/media\/([\w-]+)\/([\w-]+\.(\w+))$/.exec(p), f = m && W.at('media', m[1], m[2])
       if (f && TYPES[m[3]] && fs.existsSync(f)) {

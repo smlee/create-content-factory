@@ -1,6 +1,6 @@
 Review a post someone else wrote. Read post.md, fit.md and every file in inputs/. You did not write it, so owe it nothing.
 
-Check every claim against its source. Then check the post against inputs/quality.md, inputs/platforms.md and inputs/rejections.md. In inputs/examples.md, look at what the person changed in past drafts, and flag anything here they would change again. Read the first line alone as a stranger.
+Check every claim against its source. Then check the post against inputs/quality.md, inputs/platforms.md and inputs/rejections.md. In inputs/examples.md, look at what the person changed in past drafts, and flag anything here they would change again. Read the first line alone as a stranger, and check it against how its opening goes wrong in inputs/hooks.md. If inputs/format.md asks for slides, review every slide too.
 
 Compare the voice with inputs/voice.md and read voice-check.md, which measures the post against the person's own posts. Point to any line they wouldn't say, and replace it with their words from the notes or stories where you can.
 

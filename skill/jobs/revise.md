@@ -5,4 +5,4 @@ QUESTION: the one specific thing you need to know
 
 Before you reply, read the post from top to bottom as a stranger. After a line moves or changes, the lines around it must still follow from each other. Make the fewest changes that fix the problems.
 
-Otherwise return the complete piece with the same four headings: ## Post, ## Visual, ## Reply, ## Facts used. Under ## Post, put only the words to publish, with no account name, platform name or label above them. Don't explain your changes.
+Otherwise return the complete piece with the same headings: ## Post, ## Visual, ## Opening, ## Reply, ## Facts used, and ## Slides if inputs/format.md asks for it. Under ## Opening, name the one the final first line uses. Under ## Post, put only the words to publish, with no account name, platform name or label above them. Don't explain your changes.

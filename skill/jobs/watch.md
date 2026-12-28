@@ -4,9 +4,9 @@ Search X itself. First, find that account's original posts from the last 7 days,
 
 Then find replies other people wrote to those posts in the last 48 hours. Leave out the person's own replies, spam and replies that are only an emoji. Copy each reply word for word. Never write one you didn't see.
 
-For each reply, suggest an answer in one or two sentences. Read inputs/voice.md and inputs/rejections.md so it sounds like them, and use only facts from inputs/stories.md or the post itself. If a true answer needs something only they know, leave "reply" empty.
+For each reply, suggest two answers of one or two sentences, each a different kind from inputs/comments.md, with the better one first. Read inputs/voice.md and inputs/rejections.md so it sounds like them, and use only facts from inputs/stories.md or the post itself. If a true answer needs something only they know, leave both empty.
 
 Answer with one JSON object and nothing else:
-{"followers": 0, "posts": [{"url": "https://x.com/ACCOUNT/status/ID", "topic": "what it's about, in ten words or fewer", "views": 0, "replies": 0}], "replies": [{"url": "https://x.com/SOMEONE/status/ID", "about": "which post it answers, in ten words or fewer", "text": "their words", "reply": "a suggested answer"}]}
+{"followers": 0, "posts": [{"url": "https://x.com/ACCOUNT/status/ID", "topic": "what it's about, in ten words or fewer", "views": 0, "replies": 0}], "replies": [{"url": "https://x.com/SOMEONE/status/ID", "about": "which post it answers, in ten words or fewer", "text": "their words", "type": "the kind", "reply": "the better answer", "otherType": "a different kind", "other": "the other answer"}]}
 
 If there are no replies, use an empty list. If you can't search X itself, answer with one word: UNAVAILABLE

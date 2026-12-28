@@ -12,6 +12,8 @@ Everything is plain text. The dashboard and the commands use the same files.
 | `rejections.md` | Why you turned drafts down |
 | `examples.jsonl` | What you posted, beside the draft it came from |
 | `lessons.md` | What your edits have in common. `[x]` is in use, `[ ]` is waiting, `[-]` is turned down |
+| `review.json` | What the last review of your posts found |
+| `linkedin-profile.json` | Your profile's last score and rewrites |
 | `notes.json` | Which notes were read, and the stories found |
 | `dashboard.json` | Topics, ratings, colors and approvals |
 | `devices.json` | Which devices are signed in to the dashboard |
@@ -35,6 +37,7 @@ Most of this is in the dashboard's settings.
   "reader": "People about to go freelance",
   "goal": {"platform": "x", "followers": 100000, "weeks": 8, "start": "2027-01-04"},
   "accounts": {"x": "yourname"},
+  "name": "Your Name",
   "notes": ["/home/you/notes"],
   "ai": {"order": ["codex", "claude", "agy", "grok", "opencode"]}
 }
@@ -42,7 +45,7 @@ Most of this is in the dashboard's settings.
 
 ### Choosing the AI
 
-The first AI in `order` that works does the writing. If it fails or hits a limit, the next one takes over. Grok goes first for research and for checking what people say on X.
+The first AI in `order` that works does the writing. If it fails or hits a limit, the next one takes over. Grok goes first for research, for searching your sources and for checking what people say on X.
 
 Give one job its own order:
 
@@ -50,7 +53,7 @@ Give one job its own order:
 "ai": {"order": ["codex", "claude"], "jobs": {"draft-x": ["claude"], "research": ["codex"]}}
 ```
 
-The jobs are `research`, `pick`, `fit`, `draft`, `critic`, `revise`, `judge`, `learn`, `notes` and `numbers`. Add a platform, as in `draft-x`, to change it for that platform only.
+The jobs are `research`, `pick`, `fit`, `draft`, `critic`, `revise`, `judge`, `learn`, `notes`, `numbers`, `update`, `watch`, `review`, `repurpose`, `profile`, `sources` and `places`. Add a platform, as in `draft-x`, to change it for that platform only.
 
 Add another AI that takes a prompt and prints its answer:
 
@@ -81,8 +84,14 @@ Run these inside your folder.
 | `node skill/factory.cjs morning` | Numbers, report, then a draft for each platform |
 | `node skill/factory.cjs update` | What changed since the report, and what to do next |
 | `node skill/factory.cjs watch` | Looks for new replies to your X posts |
+| `node skill/factory.cjs report` | The report alone, without drafts |
 | `node skill/factory.cjs draft x` | Today's type of post |
+| `node skill/factory.cjs draft x --type Tutorial` | A type you choose from `skill/posts.md` |
 | `node skill/factory.cjs draft x "A topic" --notes file.md` | A topic you choose |
+| `node skill/factory.cjs draft linkedin "A topic" --carousel` | Slides and the text above them. Save the PDF from the dashboard |
+| `node skill/factory.cjs review linkedin` | What your stronger posts have in common |
+| `node skill/factory.cjs repurpose talk.md` | Finds the posts inside a longer piece |
+| `node skill/factory.cjs profile my-profile.txt` | Scores your LinkedIn page from text you copied |
 | `node skill/factory.cjs numbers` | Reads your X numbers |
 | `node skill/factory.cjs notes` | Looks for stories in your notes |
 | `node skill/factory.cjs yes 1 3` or `no 2` | Uses or leaves out a found story |
@@ -102,15 +111,21 @@ Everything here is off until you choose it in **Settings, Every day**. The dashb
 | What's new since the report | A shorter look at each time you add. A missed one is skipped |
 | New replies on X, every hour | Checks your X posts at half past each hour. Needs Grok and your X name. It adds something only when there's a new reply or a post is doing well |
 | Drafts a day | One, two or three for each platform. The second and third use a different type of post |
-| Where to look | Places the report always searches. The report says what it found in each, or why it couldn't look |
+| Where to look | Up to 20 places the report always checks. Yours always stay. It also finds up to eight more for your subjects and readers, and scores each one: how much it offered, how much made the report, and how much you opened. Every seven days it drops the weak ones and looks for better. The list is in `places.json` and in Settings, where you can remove any for good. The report says what it found in each, or why it couldn't look |
 
 The same choices in `factory.json`:
 
 ```json
 "schedule": { "report": "08:00", "updates": ["11:00", "17:00"], "watch": true },
 "perDay": { "x": 2 },
-"sources": ["Reddit", "YouTube", "Hacker News"]
+"sources": ["Reddit", "Hacker News", "latent.space", "github.com/openai/codex"]
 ```
+
+A source can be:
+
+- **An address:** a newsletter, blog or YouTube channel. If it has a feed, the last two weeks are read directly, without AI. For a GitHub project, it reads the latest release.
+- **Hacker News or Product Hunt**, by name. These are read directly too.
+- **Any other place**, such as Reddit, LinkedIn or TikTok. An AI searches each one separately. Sites that need you to sign in often give little or nothing.
 
 Times are your computer's local time. Each run uses your AI plan, and the hourly check runs up to 24 times a day. Check that the AI's company allows scheduled use on your plan.
 
@@ -133,4 +148,4 @@ Then run `systemctl --user enable --now content-factory`. To see the code for a 
 
 ## Updating
 
-A workspace keeps its own copy of `skill/`, so your changes stay. If **Every day** is missing from Settings, that copy is from an older version. To get newer instructions, make a new workspace, compare the two `skill/` folders and copy over what you want.
+A workspace keeps its own copy of `skill/`, so your changes stay. If **Every day** is missing from Settings, or **What your posts show** is missing from Results, that copy is from an older version. To get newer instructions, make a new workspace, compare the two `skill/` folders and copy over what you want.

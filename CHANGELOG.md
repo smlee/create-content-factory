@@ -8,6 +8,34 @@ To get the newest version, stop the dashboard, then run this in your workspace f
 npx create-content-factory@latest open
 ```
 
+## 0.4.0 - 2026-12-27
+
+### Added
+
+- **Carousels.** Turn a topic or a post you already have into 6 to 12 reviewed slides, change any of the words, then save a PDF for LinkedIn or pictures for X and Threads.
+- **21 ways to open a post**, and how each one goes wrong. Drafts try at least three. Each draft remembers its opening, so you can see which ones do well for you.
+- **What your posts show**, in Results: what your stronger posts have in common, checked against your numbers.
+- **Find posts in a longer piece:** paste an article, talk or transcript, and each idea in it becomes a topic in your own words.
+- **LinkedIn profile score** out of 100, with what to change first and rewrites to choose from.
+- Two suggested replies of different kinds for each conversation, instead of one.
+- Views compared with the followers you had at the time.
+- **Worth reading**, in the report: up to ten pages picked for you, with the site, the date and why. Each opens in one click. **Tools to try** works the same way.
+- **This week against last week.** Today draws the 7 or 28 days before as a dashed line, with its numbers. **Update numbers** takes followers and 7-day views for every platform at once, and a count that's out of date says so.
+- **Trending conversations**, in the report: discussions getting attention on Hacker News, Reddit and other sites, with a link to each.
+- **Tutorials and trends.** Drafts no longer come only from your own stories. Tutorials and trends come from the day's report and link their source. **Tutorials to make** in the report lists more.
+- **Your subjects take turns.** The one that has waited longest goes first, and a story you've already drafted isn't offered again.
+- **Your own sources.** Under **Where to look**, add the address of a newsletter, blog, YouTube channel or GitHub project. It reads their feeds directly, without AI. Places without a feed, such as Reddit, get their own search.
+- **It finds the best places for your subjects,** beside the ones you chose, and gets better at it. Each week it keeps the places whose links you use and replaces the rest.
+- Every link in a report is opened before you see it. A broken one is marked, or left out of your reading list.
+
+The openings, kinds of reply, profile checklist and slide order are adapted from [linkedin-agent-skill](https://github.com/Jakeschincariol/linkedin-agent-skill) by Jake Schincariol.
+
+### Fixed
+
+- A results file without a notes column no longer stops the dashboard from loading.
+
+To get these in a workspace you already have, copy the new `skill/` folder into it. If you changed files in your copy, compare them first.
+
 ## 0.3.0 - 2026-12-25
 
 ### Added

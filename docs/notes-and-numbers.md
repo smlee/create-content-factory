@@ -50,6 +50,6 @@ Have them in a spreadsheet, screenshots or another system? Ask your AI to add th
 
 ## Adding numbers yourself
 
-LinkedIn, Threads, or X without Grok: choose **Add numbers** in Results, paste the link and type what you see. For followers, choose **Add a follower count** on Today.
+LinkedIn, Threads, or X without Grok: choose **Add numbers** in Results, paste the link and type what you see. For followers and 7-day views, choose **Update numbers** on Today and copy what each app shows. Today says when a count is out of date. LinkedIn and Threads don't let programs read their pages, so these don't fill in by themselves.
 
 Add them about 24 hours after you post. Posts are compared only at the same age: about 6, 24, 48 or 72 hours.

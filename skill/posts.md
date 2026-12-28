@@ -1,6 +1,6 @@
 # The post for each day
 
-What to write on each day of [the plan](plan.md). The types and days follow Max Levoshin's plan. The recipes put his advice in different words. The script reads the `Days` and `Second` lines: `Second` is the type for a second post on that day. Every other day, and every other second post, is a true story, so posting continues on days when the main task isn't a post.
+What to write on each day of [the plan](plan.md). The types and days follow Max Levoshin's plan. The recipes put his advice in different words. The script reads the `Days` and `Second` lines: `Second` is the type for a second post on that day. Days and second posts the plan leaves open take turns: a tutorial, a trend, a true story. `From` says where the topic comes from: `found` is the day's report, `either` is the report or the person's own material, and no line means only their own.
 
 On X, everything has to fit in 280 characters. On LinkedIn and Threads, keep the type and adapt it to the platform.
 
@@ -21,17 +21,28 @@ Invite one specific kind of person to say who they are and what they're working 
 Days: 6
 One scene: a person, a place and something that happened. Start inside it. Keep what was said, paid or done. Let the turn show what it meant, and add a lesson only if the person would say it out loud.
 
+## Tutorial
+From: found
+Teach one thing the reader can do today, in a job that may have nothing to do with software. The first line is what they'll have at the end, or the annoying task it replaces. Then the steps, in order, in words a beginner can follow: name the exact button, command or prompt. Say what it costs or which plan it needs, if it isn't free. On X, two or three short steps. On LinkedIn and Threads, up to six. Every step comes from the maker's own instructions or a page that was opened. Don't say or suggest the person tried it unless their notes say so. Leave out their own product and their own stories. In Facts used, tell them to try the steps once before posting, and say what to take a screenshot of. When judging, "theirs" means a choice or opinion only they would make, and it isn't a fault if the steps themselves could come from anyone.
+
+## Trend
+From: found
+Something that changed in the last two weeks in one of their subjects, and what it means for the reader's own work. The first line is the change or the surprising number, in plain words. Then one clear opinion: who should care, who can ignore it, or what people have wrong about it. Name the source in the post. Give one number, never a list of them. Don't present someone else's result as the person's own, and don't recap the news without a point. Leave out their own product and their own stories. When judging, "theirs" means the opinion.
+
 ## List
 Days: 8
-Useful things from a mess they were really in. Each item is one thing a reader can do this week, with a number, price or size where they have one. Include one item people will argue with. Give the reason in a few words. End with a question readers can answer from experience, unless an approved lesson says not to. On X, three or four items.
+From: either
+Useful things from a mess they were really in, or tools and methods from the report. Each item is one thing a reader can do this week, with a number, price or size where they have one. Include one item people will argue with. Give the reason in a few words. End with a question readers can answer from experience, unless an approved lesson says not to. On X, three or four items.
 
 ## Question
 Second: 8
+From: either
 A question readers have to look at their own life or work to answer. Put the person's own true answer in the post, so it starts a conversation and isn't a survey.
 
 ## Ranking
 Days: 9
-Rank things people in one of their subjects care about. Name the rule used to rank them. Use only things the person has really used or seen, and put a favorite somewhere that will start an argument.
+From: either
+Rank things people in one of their subjects care about. Name the rule used to rank them. Use only things the person has really used or seen, or real measurements from a linked page, named as the source, and put a favorite somewhere that will start an argument.
 
 ## Wrong instruction
 Days: 10
@@ -39,6 +50,7 @@ The first line is advice that sounds wrong. The second line shows why it's right
 
 ## Quote
 Days: 11
+From: either
 A comment to post on top of someone else's rising post. Search the web for one from the last 48 hours on one of their subjects, and give its link and date. Add something only this person has: a number, an exception or a short story. It should make sense to someone who never opens the original.
 
 ## Costly mistake
@@ -55,6 +67,7 @@ Take their post with the most unusual result, from inputs/today.md or inputs/exa
 
 ## Winning format again
 Days: 17, 18, 19, 22, 23, 31-55
+From: either
 Find the format of their best post in inputs/today.md or inputs/examples.md. Keep its shape and use a different subject. On day 19, choose the subject they'd be a little nervous to post about. From day 22, give the series a short name and number the part. If nothing has stood out yet, use a type from this plan they haven't tried.
 
 ## Reader question

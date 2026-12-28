@@ -23,7 +23,7 @@ Avoid everywhere: hashtags by default, one-word dramatic lines, "Agree?", "Thoug
 
 ## First lines
 
-Write five and choose one. Eight kinds that can work:
+Write five and choose one. [hooks.md](hooks.md) has 21 shapes to start from, and how each goes wrong. Eight things that make any of them stronger:
 
 1. A number that doesn't fit with the next number
 2. A confession and what it cost

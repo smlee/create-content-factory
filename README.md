@@ -23,6 +23,17 @@ On Windows with WSL, other devices can't reach the dashboard until Windows lets 
 
 **[Read the documentation](docs/README.md)**: setup from the start, what you can do with it, every page, how drafts are made, settings, privacy and help.
 
+## What it does
+
+- Researches your subjects each morning and suggests what to post, with links.
+- Drafts posts for X, LinkedIn and Threads in your voice. A separate review checks each one.
+- Turns a post or topic into a carousel, saved as a PDF for LinkedIn or pictures for X and Threads.
+- Finds the posts inside an article, talk or transcript of yours.
+- Shows what your stronger posts have in common, using your own numbers.
+- Suggests two ways to join each conversation, and scores your LinkedIn profile.
+
+You approve everything, and you post it yourself.
+
 ## What you need
 
 - macOS, Linux, or Windows with WSL

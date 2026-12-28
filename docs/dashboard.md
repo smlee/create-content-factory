@@ -18,14 +18,14 @@ Five pages, in the order a post moves through them: **found → topic → draft 
 
 Views are totals for posts from that period. Platforms are never added together.
 
-Under each number is the period just before it: the last 7 days against the 7 before, or 28 against 28. In the picture, X gained 118 followers after gaining 110 the week before, and views went up 97%. Older posts have had longer to collect views, so a small rise can mean more than it looks. A follower comparison needs a count from close to the start of each period, so it begins two weeks after your first count. Until then the page shows the date it starts. Grok adds an X count each time it reads your numbers. For LinkedIn and Threads, add one at least once a week.
+Under each number is the period just before it: the last 7 days against the 7 before, or 28 against 28. In the picture, X gained 118 followers after gaining 110 the week before, and views went up 97%. Older posts have had longer to collect views, so a small rise can mean more than it looks. A follower comparison needs a count from close to the start of each period, so it begins two weeks after your first count. Until then the page shows what it has, or the date the comparison starts. The dashed line is the earlier period. Grok adds an X count each time it reads your numbers. For LinkedIn and Threads, choose **Update numbers**. A count that's out of date says when it was last updated.
 
 ## Report
 
 ![The Report page](images/report.png)
 
 1. **Do this today:** one thing to do besides posting.
-2. **The research:** topics worth posting about, conversations to join, questions readers asked, and posts of yours to follow up.
+2. **The research:** trending conversations, pages worth reading, tutorials to make, tools to try, topics worth posting about, conversations to join, questions readers asked, and posts of yours to follow up. **Open** takes you straight to a page or tool.
 3. **The one you picked**, with why now and why you.
 4. **What to do with it.**
 
@@ -33,7 +33,9 @@ Under each number is the period just before it: the last 7 days against the 7 be
 - **Save for later** keeps the link in Library.
 - **Skip** takes it off the list.
 
-Open a link before you rely on it. An AI found it.
+Conversations and replies come with two suggested answers of different kinds, such as adding a number or asking a real question. Copy one, or write your own.
+
+Each link was opened when the report was made, and one that didn't work is marked. That doesn't mean the page is right, so read it before you rely on it.
 
 ## Library
 
@@ -45,6 +47,8 @@ Open a link before you rely on it. An AI found it.
 4. **What you know about it** is the most useful box here. Write what you saw, did or measured, and the draft starts from your words.
 5. **Your rating** is optional. Six scores from 0 to 5 add up to a number out of 100, and the best topics move to the top.
 6. **Add a true story.**
+
+**Find posts in a longer piece** takes an article, talk or transcript of yours. It picks out what could be a post alone, in your exact words, and adds each one as a topic.
 
 **Found in your notes** shows stories waiting for your yes. See [notes and numbers](notes-and-numbers.md).
 
@@ -92,6 +96,20 @@ The dashboard checks these before you post. Platforms change their limits, and s
 5. **Add numbers** yourself.
 
 Each post is compared with **your own usual**, never against other people. A comparison needs at least five earlier posts on the same platform, measured at the same age, so it starts with your sixth. **Write a follow-up** turns a post that did well into a new topic.
+
+### What your posts show
+
+Open a platform to see which openings and kinds of post do best for you.
+
+**Review my posts** looks at your last 40 and suggests what to do more of, what to do less of and one thing to try next. Your AI labels the posts, but the dashboard does the counting. A suggestion the numbers don't agree with is left out. It needs six posts with numbers from a day or more after posting. Under 15 it's an early look, and even 40 show a pattern, not the reason for it.
+
+"Your typical post" is the middle one of those posts. It's different from **your usual**, which compares posts at the same age.
+
+If there's a follower count from within two weeks of a post, you also see its views against the followers you had then.
+
+### Your LinkedIn profile
+
+**Score it** gives your profile a score out of 100, with the biggest gains first, three headlines and a new About section. Open your profile, copy the whole page and paste it in. Nothing opens LinkedIn or signs in for you. Your photo and banner can't be seen in the text, so describe them if you want them scored. The score is one AI's opinion against a checklist, not something LinkedIn uses.
 
 ## Shortcuts
 

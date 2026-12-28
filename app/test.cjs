@@ -11,7 +11,7 @@ async function open(t, cfg = {}, before = () => {}) {
   const p = spawn(process.execPath, ['-e', boot, root], {stdio: ['ignore', 'inherit', 'inherit', 'ipc']}), n = await new Promise((ok, bad) => { p.once('message', ok); p.once('exit', () => bad(Error('did not start'))) }); t.after(() => new Promise(ok => { p.once('exit', ok); p.send('stop') }))
   const post = async (a, b = {}, h = {}) => { const r = await fetch(`${n.local}/${a}`, {method: 'POST', headers: {'x-content-factory': '1', ...h}, body: typeof b === 'string' || Buffer.isBuffer(b) ? b : JSON.stringify(b)}); return {status: r.status, ...await r.json()} }
   const state = async () => (await fetch(n.local + '/state')).json(), read = f => fs.readFileSync(path.join(root, f), 'utf8')
-  const idle = async () => { for (let i = 0; i < 200; i++) { const s = await state(); if (!s.jobs.some(j => j.state !== 'failed')) return s; await new Promise(r => setTimeout(r, 50)) } throw Error('still working') }
+  const idle = async () => { for (let i = 0; i < 200; i++) { const s = await state(); if (s.error) throw Error(s.error); if (!s.jobs.some(j => j.state !== 'failed')) return s; await new Promise(r => setTimeout(r, 50)) } throw Error('still working') }
   return {root, n, post, state, read, idle}
 }
 const run = (root, id, {post = 'hello there', judge = old.x, topic = 'A topic', type, question} = {}) => { const d = path.join(root, 'runs', id), w = (f, t) => fs.writeFileSync(path.join(d, f), t); fs.mkdirSync(d + '/inputs', {recursive: true}); w('inputs/topic.md', topic); if (type) w('inputs/post-type.md', type); if (question) w('question.md', question); else { w('post.md', `## Post\n${post}\n\n## Facts used\n- x`); w('judge.md', judge) } return id }
@@ -60,6 +60,7 @@ test('numbers go in by column name and come back with a comparison', async t => 
   const r = await post('numbers', {url: `https://x.com/me/status/${id(1)}`, views: '1,250', replies: '3'}); assert.equal(r.state.posts[0].views, 1250); assert.equal(r.state.posts[0].times.n, 12.5); assert.match(read('results.csv'), /\nhttps:\/\/x\.com\/me\/status\/\d+,x,1250,24\.00,,me,2/)
   assert.match((await post('numbers', {url: 'https://www.threads.com/@me/post/abc', views: '5'})).error, /when you posted/); assert.match((await post('numbers', {url: 'https://x.com/me/status/1', views: 'lots'})).error, /whole number/); assert.match((await post('numbers', {url: 'https://example.com/a', views: '1'})).error, /X, LinkedIn or Threads/)
   assert.deepEqual((await post('followers', {counts: {x: '2,418', threads: ''}})).state.followers, {x: [[today, 2418]]})
+  assert.deepEqual((await post('followers', {counts: {x: ''}, views: {threads: '7,561', x: ''}})).state.weeks, {threads: [[today, 7561]]}); assert.match((await post('followers', {counts: {}, views: {}})).error, /at least one count/)
 })
 test('a post without a link keeps its numbers and takes new ones', async t => {
   const {post, state, read} = await open(t, {}, r => fs.writeFileSync(r + '/results.csv', 'platform,account,post_url,published_at,hours_since_post,views,impressions,follows,notes\nlinkedin,me,linkedin-ranking,2026-12-21T12:00:00Z,6,,146,,I ranked first. Day known\nlinkedin,me,linkedin-ranking,2026-12-21T12:00:00Z,,,6097,7,I ranked first. Day known\nlinkedin,me,linkedin-old,,,,95,,Notebook. Date unknown'))
@@ -93,14 +94,20 @@ test('notes: the folder is chosen on this computer, and a found story waits for 
 test('an X name is checked', async t => { const {post} = await open(t); assert.equal((await post('account', {x: 'https://x.com/me_1?s=2'})).state.account, 'me_1'); assert.match((await post('account', {x: 'not a name'})).error, /@yourname/); assert.equal((await post('account', {x: ''})).state.account, ''); assert.match((await post('fetchNumbers')).error, /X name/) })
 test('an open page can tell when the dashboard itself was updated', async t => {
   const {n} = await open(t), get = h => fetch(n.local + '/state', {headers: h}), a = await get({}), b = await get({'if-none-match': a.headers.get('etag')})
-  assert.match(a.headers.get('x-app'), /^\d+-\d+-\d+$/); assert.equal(b.status, 304); assert.equal(b.headers.get('x-app'), a.headers.get('x-app'))
+  assert.match(a.headers.get('x-app'), /^\d+(-\d+){3}$/); assert.equal(b.status, 304); assert.equal(b.headers.get('x-app'), a.headers.get('x-app'))
 })
 
-const LATER = '\n\n## 08:00 Report\n\n### Do this today\nGo\n\n### What’s changing\n#### Smaller bills\nSubject: Pricing\nWhat changed: Shorter invoices.\nCompared: 33, then 40.\nLink: https://e.com/t\n\n### Where I looked\nReddit: two posts.\n\n_Researched by one._\n\n## 09:30 Check\n\n### Replies to answer\n\n#### Does it work?\n\nWho: @ann\nLink: https://x.com/ann/status/1\nReply: Yes.\n\n_Read from X by grok._\n\n## 11:00 Update\n\n### Do this next\nAnswer Ann.\n\n_Researched by one._\n'
+const LATER = '\n\n## 08:00 Report\n\n### Do this today\nGo\n\n### What’s changing\n#### Smaller bills\nSubject: Pricing\nWhat changed: Shorter invoices.\nCompared: 33, then 40.\nLink: https://e.com/t\n\n### Where I looked\nReddit: two posts.\n\n_Researched by one._\n\n## 09:30 Check\n\n### Replies to answer\n\n#### Does it work?\n\nWho: @ann\nLink: https://x.com/ann/status/1\nReply type: Add a number\nReply: Yes.\nOther type: One line\nOther reply: It does.\n\n_Read from X by grok._\n\n## 11:00 Update\n\n### Do this next\nAnswer Ann.\n\n_Researched by one._\n'
 test('later looks join the day’s report', async t => {
   const {state} = await open(t, {}, r => fs.appendFileSync(`${r}/daily/${today}.md`, LATER)), {reports} = await state(), [r] = reports, [trend, reply] = r.items
   assert.equal(reports.length, 1); assert.deepEqual([r.time, r.today, r.next, r.nextAt, r.seen, r.looked], ['08:00', 'Go', 'Answer Ann.', '11:00', '11:00', 'Reddit: two posts.'])
-  assert.deepEqual([trend.group, trend.changed, trend.compared], ['trend', 'Shorter invoices.', '33, then 40.']); assert.deepEqual([reply.group, reply.who, reply.reply, reply.late], ['reply', '@ann', 'Yes.', '09:30'])
+  assert.deepEqual([trend.group, trend.changed, trend.compared], ['trend', 'Shorter invoices.', '33, then 40.']); assert.deepEqual([reply.group, reply.who, reply.reply, reply.late], ['reply', '@ann', 'Yes.', '09:30']); assert.deepEqual([reply.kind, reply.other, reply.otherKind], ['Add a number', 'It does.', 'One line'])
+})
+test('pages to read and tools come through with their site, date and any broken link', async t => {
+  const {state, post} = await open(t, {}, r => fs.appendFileSync(`${r}/daily/${today}.md`, '\n\n## 08:00 Report\n\n### Do this today\nGo\n\n### Worth reading\n#### A page\nSubject: Pricing\nSite: E News\nDate: 2027-01-19 (Tuesday)\nWhy you: It has numbers.\nLink: https://e.com/a\n\n### Tools to try\n#### A tool\nSite: T\nWhat: Sorts mail.\nCost: Free\nLink: https://e.com/t\n\n### Worth posting about\n#### A topic\nBroken link: https://e.com/x\n\n_Researched by one._\n'))
+  const [page, tool, topic] = ['read', 'tool', 'topic'].map(g => state().then(s => s.reports[0].items.find(i => i.group === g))), p = await page, u = await tool
+  assert.deepEqual([p.site, p.on, p.you, p.links], ['E News', '2027-01-19', 'It has numbers.', ['https://e.com/a']]); assert.deepEqual([u.what, u.cost], ['Sorts mail.', 'Free']); assert.deepEqual([(await topic).broken, (await topic).links], ['https://e.com/x', []])
+  assert.match((await post('item', {id: p.id, as: 'saved'})).state.topics[0].gist, /It has numbers/)
 })
 test('the daily routine is off until it is chosen, and bad choices are refused', async t => {
   const {post, state, read} = await open(t), s = await state(); assert.deepEqual([s.schedule, s.sources, s.perDay, s.routine], [{report: '', updates: [], watch: false}, [], {}, true])
@@ -118,4 +125,33 @@ test('the schedule runs each thing once, catches up on the report, and waits a d
     save({...all, watch: false}); fs.writeFileSync(root + '/daily/2027-01-02.md', '# d\n\n## 08:02 Report\n\n### Do this today\nGo\n'); at = fresh(); assert.equal(at(9), '', 'already done')
     save({...all, report: '07:00', watch: false}); assert.equal(at(9, 5, 3), '', 'just chosen, already passed'); assert.equal(at(7, 0, 4), 'report')
   } finally { for (const W of made) W.stop(); process.chdir(here) }
+})
+
+const DECK = n => Array.from({length: n}, (_, i) => `### Slide head ${i + 1}\nSome text.`).join('\n\n')
+test('a carousel keeps its slides through editing, and a bad set is refused', async t => {
+  const id = `${today}-linkedin-ccc`, {post, state} = await open(t, {}, r => { run(r, id); run(r, `${today}-x-plain`); fs.writeFileSync(`${r}/runs/${id}/inputs/format.md`, 'x'); fs.writeFileSync(`${r}/runs/${id}/post.md`, `## Post\nhello\n\n## Slides\n${DECK(7)}\n\n## Opening\nThe Receipt\n`) })
+  const all = (await state()).drafts, d = all.find(d => d.id === id); assert.equal(all.find(d => d.id !== id).slides, undefined); assert.equal(d.state, 'PASSED'); assert.equal(d.slides.length, 7); assert.equal(d.opening, 'The Receipt'); assert.equal(d.text, 'hello')
+  const seven = d.slides.map((s, i) => i ? s : {head: 'Mine', text: ''}); assert.match((await post('edit', {id, text: 'hi', slides: seven.slice(0, 3)})).error, /6 to 12/)
+  const e = (await post('edit', {id, text: 'hi', slides: seven})).state.drafts.find(d => d.id === id); assert.equal(e.slides[0].head, 'Mine'); assert.equal(e.redone, true); assert.equal((await post('approve', {id})).status, 200)
+})
+test('a post becomes a carousel, with the post handed over', async t => {
+  const id = `${today}-x-aaa`, {root, post, idle} = await open(t, {}, r => run(r, id, {post: 'my finished words'})); fs.writeFileSync(path.join(root, '..', 'ai.cjs'), AI.replace("## Facts used", `## Slides\\n${DECK(8).replace(/\n/g, '\\n')}\\n\\n## Facts used`))
+  assert.equal((await post('draft', {platform: 'x', carousel: true, from: id})).status, 200); const d = (await idle()).drafts.find(d => d.slides); assert.equal(d.slides.length, 8); assert.equal(d.state, 'PASSED'); assert.match(fs.readFileSync(`${root}/runs/${d.id}/inputs/notes.md`, 'utf8'), /already have on this:\nmy finished words/)
+  assert.match((await post('draft', {platform: 'x', carousel: true})).error, /Choose a topic/)
+})
+test('a longer piece becomes topics, and reach needs a count from around then', async t => {
+  const quote = 'Two of my nine clients left the week I raised my rate', piece = `# My talk\n\n${quote}. ` + 'And then I kept going for a while about it. '.repeat(20)
+  const {root, post, idle, state} = await open(t, {}, r => { fs.writeFileSync(r + '/followers.csv', 'date,platform,followers\n2027-01-02,linkedin,500\n'); fs.writeFileSync(r + '/results.csv', 'platform,account,post_url,published_at,hours_since_post,views\nlinkedin,me,near,2027-01-03T12:00:00Z,30,1000\nlinkedin,me,far,2027-03-03T12:00:00Z,30,1000\n') })
+  fs.writeFileSync(path.join(root, '..', 'ai.cjs'), `console.log(${JSON.stringify([{title: 'Losing two', quote, subject: 'pricing', opening: 'the receipt'}, {title: 'Made up', quote: 'I never said any of these words at all'}].map(o => JSON.stringify(o)).join('\n'))})`)
+  await post('repurpose', {text: piece}); const s = await idle(); assert.deepEqual(s.topics.map(t => [t.title, t.note, t.subject, t.hook, t.from]), [['Losing two', quote, 'Pricing', 'The Receipt', 'Your piece “My talk”']]); assert.match(s.said.text, /Found 1 post\..*It’s in Library/)
+  assert.deepEqual(s.posts.map(p => p.reach), [null, {n: 2, followers: 500}]); assert.match((await post('review', {platform: 'linkedin'})).error, /at least 6 LinkedIn posts/)
+})
+test('the PDF has one page a slide and an index that points at each part', () => {
+  const {pdf} = require('./slides.js'), b = Buffer.from(pdf([Buffer.from([255, 216, 1]), Buffer.from([255, 216, 2])], {width: 2160, height: 2700, title: 'Café 한글'})), s = b.toString('latin1')
+  assert.match(s, /^%PDF-1\.4/); assert.match(s, /\/Count 2/); assert.match(s, /\/Title <feff00430061006600e90020d55cae00>/i)
+  const start = +/startxref\n(\d+)/.exec(s)[1], rows = s.slice(start).match(/^\d{10} 00000 n $/gm); assert.equal(rows.length, 9); rows.forEach((r, i) => assert.ok(s.slice(+r.slice(0, 10)).startsWith(`${i + 1} 0 obj`)))
+})
+test('slide text keeps a quote mark with its word and splits what has no spaces', () => {
+  const {lines} = require('./slides.js'), c = {measureText: t => ({width: [...t].length})}
+  assert.deepEqual(lines(c, 'write what “done” means', 12), ['write what', '“done” means']); assert.deepEqual(lines(c, 'a\nabcdefghij', 4), ['a', 'abcd', 'efgh', 'ij']); assert.ok(lines(c, '今日は良い天気です', 4).every(l => [...l].length <= 4))
 })
