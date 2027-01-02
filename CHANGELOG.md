@@ -8,6 +8,19 @@ To get the newest version, stop the dashboard, then run this in your workspace f
 npx create-content-factory@latest open
 ```
 
+## 0.4.1 - 2027-01-01
+
+### Added
+
+- **Several workspaces in one dashboard**, one for each account you post from. Each has its own voice, stories, subjects, drafts, numbers and schedule, and nothing from one is used in another. Add one in Settings, under **Workspaces**, and answer the same setup questions as your first. Then switch at the top of any page. Every workspace's schedule runs while the dashboard is open, and drafts and reports take turns.
+- **Instagram**, alongside X, LinkedIn and Threads. A draft is the caption plus a plan for what to film or photograph, and carousels save as pictures. Turn it on in Settings, under **Platforms**. In a workspace you already have, copy the new `skill/` folder in first.
+- **Setup asks when to start each day**, for a first workspace and every one you add. Before, the daily research and drafts stayed off until you found them in Settings. Leave the time empty to keep them off.
+- **Install commands** in the README, with the exact package name.
+
+### Fixed
+
+- **Today's post** no longer fails when the plan has no start date. This stopped most new workspaces from writing their first planned draft in 0.4.0. In a workspace you already have, copy the new `skill/factory.cjs` into its `skill/` folder.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

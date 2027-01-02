@@ -1,6 +1,6 @@
 # Content Factory documentation
 
-Content Factory helps one person post well on X, LinkedIn and Threads. An AI you already use does the research and the drafts. You approve every word, and you do the posting.
+Content Factory ([`create-content-factory`](https://www.npmjs.com/package/create-content-factory) on npm) helps one person post well on X, LinkedIn, Threads and Instagram. An AI you already use does the research and the drafts. You approve every word, and you do the posting.
 
 | Read this | When you want to |
 |---|---|

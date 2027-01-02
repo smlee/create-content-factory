@@ -37,7 +37,7 @@ Open its instructions and settings first, then its data. If two files disagree, 
 | A draft beside what they really posted | `examples.jsonl` | One JSON line each: `{"draft":"old-1","platform":"x","date":"YYYY-MM-DD","topic":"","ai":"the draft","final":"what they posted","url":""}`. Only exact pairs. Without the draft, leave out `draft` and `ai`, and only if they wrote the post themselves |
 | Drafts they turned down, writing rules | `rejections.md` | Keep their reason in their words |
 | Numbers for each post | `results.csv` | One row per reading. Keep the header. Without a post time and a reading time, leave `hours_since_post` blank. Without a link, put a short name in `post_url`, different for every post and the same on every row about that post. Start `notes` with the post's first words and a period: that becomes its title. A LinkedIn link holds the time it was posted: take the long number after `share-` or `ugcPost-`, divide by 4194304, and you have milliseconds since 1970 |
-| Follower counts | `followers.csv` | `date,platform,followers`, with platform as `x`, `linkedin` or `threads` |
+| Follower counts | `followers.csv` | `date,platform,followers`, with platform as `x`, `linkedin`, `threads` or `instagram` |
 | The last seven days of posts and notes | `daily/YYYY-MM-DD.md` | Prevents repeats. Older days can stay where they are |
 
 If the old system runs at set times, or searches set places, offer the same as `schedule`, `perDay` and `sources`. See [SKILL.md](SKILL.md). Leave them off unless the person says yes, because each run uses their AI plan.
@@ -51,7 +51,7 @@ Then show a short plan: what you'll bring over and from which file, what you'll 
 Use a new folder, never the old system's folder. From a copy of this project:
 
 ```sh
-node bin/create.cjs PATH/TO/new-folder --platforms x,linkedin,threads
+node bin/create.cjs PATH/TO/new-folder --platforms x,linkedin,threads,instagram
 ```
 
 Or, without a copy, run `npx create-content-factory new-folder`. If the new folder has no `skill/`, that version is too old. Use a copy of the project.

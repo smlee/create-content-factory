@@ -50,3 +50,13 @@ test('setup answers land in the right files',()=>{
 test('opening a folder that is not a workspace says so',()=>{
  assert.throws(()=>run('open','.'),e=>/No Content Factory in/.test(e.stderr))
 })
+test('Instagram is a choice, not a default',()=>{
+ run('ig','--platforms','instagram,threads','--date','2026-01-01')
+ assert.deepEqual(read('ig/daily/2026-01-01.md').match(/^### .+$/gm),['### Instagram','### Threads'])
+ assert.equal(JSON.parse(read('ig/factory.json')).goal.platform,'instagram')
+})
+test('the time chosen in setup starts the daily run, and an empty one leaves it off',()=>{
+ const {create}=require('./bin/create.cjs'),at=n=>path.join(cwd,n),log=console.log;console.log=()=>{}
+ try{create(at('daily-on'),{channels:['threads'],report:'07:30'});create(at('daily-off'),{channels:['threads'],report:''})}finally{console.log=log}
+ assert.deepEqual(JSON.parse(read('daily-on/factory.json')).schedule,{report:'07:30',updates:[],watch:false});assert.equal(JSON.parse(read('daily-off/factory.json')).schedule,undefined)
+})

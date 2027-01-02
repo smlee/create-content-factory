@@ -8,12 +8,13 @@ let fp = 'all', cur = null, open = null, link = null, sel = null, rday = null, b
 const NOTE = {}, undos = []
 
 /* ---------- the server ---------- */
-const memory = () => 'cf:' + (S?.folder || ''), keepLocal = () => { try { localStorage.setItem(memory(), JSON.stringify(U)) } catch {} }
+// Every workspace after the first has its own address, so two can be open side by side.
+const HOME = location.pathname.match(/^\/w\/\w+/)?.[0] || '', memory = () => 'cf:' + (HOME || S?.folder || ''), keepLocal = () => { try { localStorage.setItem(memory(), JSON.stringify(U)) } catch {} }
 let last, version
 const failed = (m, again) => { last = again; $('#fail').hidden = !m; $('#fail span').textContent = m || '' }
 function take(s, t = '') { const first = !S; S = s; tag = t; if (first) try { U = {...U, ...JSON.parse(localStorage.getItem(memory()))} } catch {} paint(); if (S.said && S.said.id !== U.said) { U.said = S.said.id; keepLocal(); toast(S.said.text) } }
 async function load() {
-  let r; try { r = await fetch('/state', {headers: tag ? {'if-none-match': tag} : {}}) } catch { return failed(S ? 'The dashboard has stopped. Start it again in the terminal. Your words are still here.' : 'The dashboard isn’t running. Start it in the terminal.', load) }
+  let r; try { r = await fetch(HOME + '/state', {headers: tag ? {'if-none-match': tag} : {}}) } catch { return failed(S ? 'The dashboard has stopped. Start it again in the terminal. Your words are still here.' : 'The dashboard isn’t running. Start it in the terminal.', load) }
   if (r.status === 401) { locked = true; return code() }
   const v = r.headers.get('x-app'); if (v && version && v !== version && !typing()) return location.reload(); version ??= v
   if (r.status === 304) return failed()
@@ -26,7 +27,7 @@ let timer; const poll = async () => { clearTimeout(timer); if (!document.hidden 
 document.addEventListener('visibilitychange', () => document.hidden || poll())
 /* Every change goes through here. The answer is the workspace as it is now. */
 async function send(action, body = {}, {say, focus, quiet} = {}) {
-  let r, b; try { r = await fetch('/' + action, {method: 'POST', headers: {'x-content-factory': '1'}, body: JSON.stringify(body)}); b = await r.json() } catch { failed('Couldn’t save. Your words are still on screen.', () => send(action, body, {say, focus, quiet})); return null }
+  let r, b; try { r = await fetch(`${HOME}/${action}`, {method: 'POST', headers: {'x-content-factory': '1'}, body: JSON.stringify(body)}); b = await r.json() } catch { failed('Couldn’t save. Your words are still on screen.', () => send(action, body, {say, focus, quiet})); return null }
   if (r.status === 401 && action !== 'code') { locked = true; code(); return null }
   if (!r.ok) { toast(b.error); return null }
   failed(); take(b.state); if (b.undo) { undos.push(b.undo); undos.splice(0, undos.length - 30) }
@@ -39,7 +40,10 @@ function toast(m, undo) { clearTimeout(tt); const t = $('#toast'); (D.open ? D :
 /* Name, ticket stock, chart mark in light and dark. After six, a subject is plain until it gets a color: one color never stands for two. */
 const INKS = [['Yellow', '#ffc21a', '#e8a800', '#c98f00'], ['Pink', '#ff8fbc', '#f0649e', '#f0649e'], ['Blue', '#6fb5ff', '#3d8bf5', '#3d8bf5'], ['Green', '#83d48f', '#2f9e4f', '#3aa85b'], ['Orange', '#ff9c61', '#e06a1c', '#e8752a'], ['Violet', '#bba6ff', '#7a5af0', '#8d70f5']]
 let COL = {}
+const spaces = () => S.workspaces || [], visit = (w, v = view()) => { location.href = (w.main ? '/' : `/w/${w.id}/`) + '#' + v }
 function paint() {
+  const w = $('#ws'), list = spaces().filter(s => !s.gone), h = list.map(s => `<option value="${s.id}" ${s.here ? 'selected' : ''}>${E(s.name)}</option>`).join('')
+  if (w.dataset.h !== h) { w.innerHTML = w.dataset.h = h; w.hidden = list.length < 2; document.body.classList.toggle('many', !w.hidden); document.title = w.hidden ? 'Content Factory' : `${S.title} · Content Factory` }
   COL = {}; for (const s of S.subjects) if (S.colors[s] !== undefined) COL[s] = S.colors[s]
   for (const s of S.subjects) if (COL[s] === undefined) COL[s] = INKS.findIndex((_, i) => !Object.values(COL).includes(i))
   let e = $('#subs'); if (!e) { e = document.createElement('style'); e.id = 'subs'; document.head.append(e) }
@@ -83,8 +87,9 @@ const jobOn = k => S.jobs.some(j => j.kind === k && j.state !== 'failed')
 /* The one place platform limits live: n files, mix = photos and videos together, sizes in MB, min = video minutes. */
 const LIM = {x: {n: 20, mix: 1, pic: 5, gif: 15, vid: 512, min: 20, say: 'Up to 20. Photos to 5 MB, videos to 512 MB and 20 minutes.'},
   threads: {n: 20, mix: 1, pic: 8, vid: 1024, min: 5, types: /jpeg|png|mp4|quicktime/, only: 'JPG, PNG, MP4 and MOV', say: 'Up to 20. Photos to 8 MB, videos to 1 GB and 5 minutes.'},
+  instagram: {n: 20, mix: 1, pic: 8, vid: 300, min: 15, types: /jpeg|png|mp4|quicktime/, only: 'JPG, PNG, MP4 and MOV', say: 'Up to 20. Photos to 8 MB, videos to 300 MB and 15 minutes.'},
   linkedin: {n: 20, mix: 0, pic: 5, vid: 5120, min: 15, say: 'Up to 20 photos, or 1 video. Photos to 5 MB, videos to 5 GB and 15 minutes.'}}
-const mb = n => n >= 1024 ? n / 1024 + ' GB' : n + ' MB', src = (d, m) => `/media/${d.id}/${m.file}`, full = d => d.media.length >= LIM[d.platform].n || !LIM[d.platform].mix && d.media.some(x => x.video)
+const mb = n => n >= 1024 ? n / 1024 + ' GB' : n + ' MB', src = (d, m) => `${HOME}/media/${d.id}/${m.file}`, full = d => d.media.length >= LIM[d.platform].n || !LIM[d.platform].mix && d.media.some(x => x.video)
 const pic = (d, m, big) => m.video ? `<video src="${src(d, m)}" ${big ? 'controls' : 'tabindex="-1" muted'} playsinline preload="metadata" ${big ? `aria-label="${E(m.alt || m.name)}"` : 'aria-hidden="true"'}></video>` : `<img src="${src(d, m)}" alt="${big ? E(m.alt || m.name + ', not described yet') : ''}">`
 function media(d) {
   const m = d.media, L = LIM[d.platform], done = d.status === 'posted', note = `<p class="ms" role="status">${(NOTE[d.id] || []).map(E).join('<br>')}</p>`
@@ -123,7 +128,7 @@ async function attach(files, d = pick()) {
     if (v) { const m = await mins(f); if (m > L.min) { no.push(`${f.name} is ${Math.ceil(m)} minutes. ${N} takes videos up to ${L.min} minutes.`); continue } }
     toast(`Adding ${f.name}…`)
     try {
-      const r = await fetch(`/upload?${new URLSearchParams({draft: d.id, name: f.name, ...(at !== null && {swap: now[at].file})})}`, {method: 'POST', headers: {'x-content-factory': '1'}, body: f}), b = await r.json()
+      const r = await fetch(`${HOME}/upload?${new URLSearchParams({draft: d.id, name: f.name, ...(at !== null && {swap: now[at].file})})}`, {method: 'POST', headers: {'x-content-factory': '1'}, body: f}), b = await r.json()
       if (!r.ok) { no.push(b.error); continue } take(b.state); const m = S.drafts.find(x => x.id === d.id).media; mt = d.id; if (!put) mi = Math.max(0, m.findIndex(x => x.file === b.file)); put++
     } catch { no.push(`${f.name} didn’t finish copying. Try again.`) }
   }
@@ -164,7 +169,34 @@ function side(d) {
 
 /* ---------- pages ---------- */
 const firstRun = () => !S.topics.length && !S.drafts.length && !S.posts.length && !S.reports.length && !S.jobs.length
-const first = () => `<div class="rp"><div class="solo" style="grid-column:1/-1"><div class="stage"><article class="t ${S.subjects.length ? 's0' : 'none-c'}" aria-label="Your first topic" style="${S.subjects.length ? '' : '--c:#ffc21a'}"><div class="body"><h1 class="huge">What did someone ask you this week?</h1><form id="first"><label class="sr" for="firstq">Your first topic</label><input id="firstq" value="${E(U.thought)}" placeholder="One real question" autocomplete="off"><div class="acts"><button class="go">Save it</button></div></form></div><aside class="stub"><strong>No. 1</strong><b>Your first topic</b></aside></article></div></div></div>`
+const first = () => `<div class="rp"><div class="solo" style="grid-column:1/-1"><div class="stage"><article class="t ${S.subjects.length ? 's0' : 'none-c'}" aria-label="Your first topic" style="${S.subjects.length ? '' : '--c:#ffc21a'}"><div class="body"><h1 class="huge">What did someone ask you this week?</h1><form id="first" class="askf"><label class="sr" for="firstq">Your first topic</label><input id="firstq" value="${E(U.thought)}" placeholder="One real question" autocomplete="off"><div class="acts"><button class="go">Save it</button></div></form></div><aside class="stub"><strong>No. 1</strong><b>Your first topic</b></aside></article></div></div></div>`
+/* A workspace made here is asked what the terminal asks a first one, in the same words. Each answer is saved as it's given. */
+const ASK = [
+  ['Subjects', 'What do you post about?', 'Add as many as you like. The first six get their own color.', 'Pricing, for example'],
+  ['Platforms', 'Where do you post?', 'You get a draft for each. You always post by hand.'],
+  ['Reader', 'Who are you writing for?', 'Every draft is checked against this one line.', 'People about to go freelance'],
+  ['First topic', 'What did someone ask you lately?', 'It becomes your first topic.', 'How do I ask for more money?'],
+  ['Voice', 'Got five posts you wrote without AI?', 'Paste one at a time. Drafts are compared with them, and need at least three.', 'Paste one post'],
+  ['Your notes', 'Do you keep notes in a folder?', 'It can look there for true stories to post about. An Obsidian vault works too. It only reads, and you approve each story before it’s used.', 'Full path to the folder'],
+  ['Every day', 'When should it start each day?', 'It looks for trends and posts to answer, then writes your drafts. It runs while the dashboard is open and uses your AI plan. Leave it empty to start it yourself.']
+]
+const step = () => S.subjects.length ? U.step ?? -1 : firstRun() ? 0 : -1, saved = i => [, , S.reader, S.topics[0]?.title, , S.notesFolder, S.schedule.report][i] || ''
+function ask() {
+  const i = step(), [l, h, p, eg] = ASK[i], v = E(U.q?.[i] ?? (saved(i) || (i === 6 ? '08:00' : '')))
+  const box = i === 1 ? `<fieldset><legend class="sr">${h}</legend>${Object.keys(NET).map(k => `<label class="pil"><input type="checkbox" data-plat="${k}" ${S.platforms.includes(k) ? 'checked' : ''}>${NET[k][0]}</label>`).join('')}</fieldset>` : i === 4 ? `<textarea class="in" id="q" aria-label="${h}" placeholder="${eg}">${v}</textarea><p>${S.samples} of 5 added</p>` : i === 6 ? `<input class="in tm" type="time" id="q" aria-label="${h}" value="${v}">` : `<input id="q" aria-label="${h}" value="${v}" placeholder="${eg}" autocomplete="off" ${i ? '' : 'maxlength="30"'}>`
+  return `<div class="rp"><div class="solo" style="grid-column:1/-1"><div class="stage"><article class="t ${S.subjects.length ? 's0' : 'none-c'}" aria-label="Setup" style="${S.subjects.length ? '' : '--c:#ffc21a'}"><div class="body"><h1 class="huge">${h}</h1><form id="askf" class="askf"><p>${p}</p>${box}${i ? '' : `<div class="subq">${S.subjects.map(s => `<button type="button" class="line" data-qrm="${E(s)}" aria-label="Remove ${E(s)}">${E(s)}${ic('x')}</button>`).join('')}</div>`}<div class="acts">${i === 0 || i === 4 ? '<button class="line">Add it</button><button class="go" type="button" data-step="1">Next</button>' : `<button class="go">${i === ASK.length - 1 ? 'Finish' : 'Next'}</button>`}${i ? '<button class="ghost" type="button" data-step="-1">Back</button>' : ''}</div></form></div><aside class="stub"><strong>${i + 1}<small>of ${ASK.length}</small></strong><b>${l}</b><span>${i < 2 ? 'Needed' : 'Can wait'}</span></aside></article></div></div></div>`
+}
+// Saves what's typed. True when it's safe to move on.
+async function keepAsk(i) {
+  const t = $('#q')?.value.trim() || '', q = (a, b) => send(a, b, {quiet: true}), had = S.topics[0]
+  const ok = i === 1 ? $('[data-plat]:checked') ? S.platforms.includes(S.goal.platform) || await q('settings', {goal: {platform: S.platforms[0]}}) : toast('Pick at least one platform.')
+    : t === saved(i) ? true : i === 0 ? await q('subject', {to: t}) : i === 2 ? await q('settings', {reader: t}) : i === 3 ? await q(...had ? t ? ['topicSave', {id: had.id, title: t}] : ['topicDelete', {id: had.id}] : ['topic', {title: t, subject: S.subjects[0]}]) : i === 4 ? await q('sample', {text: t}) : i === 5 ? await q('notesFolder', {folder: t}) : await q('routine', {report: t})
+  if (ok) { delete U.q?.[i]; keepLocal() } return !!ok
+}
+async function askTo(by) {
+  const i = step(); if (by > 0) { if (!await keepAsk(i)) return; if (!S.subjects.length) { toast('Name at least one subject.'); return $('#q').focus() } }
+  U.step = i + by; if (U.step >= ASK.length) { delete U.step; delete U.q; toast('Your workspace is ready.') } keepLocal(); scrollTo(0, 0); draw('#q,[data-plat]')
+}
 function now() {
   const g = todo(), vis = g.flatMap(x => x[1]), n = waiting(), need = setup(), w = writing(), rd = S.drafts.filter(d => kind(d) === 'ready').length
   if (!vis.some(d => d.id === cur)) { cur = vis[0]?.id; edit = rej = false } const d = pick()
@@ -258,7 +290,7 @@ function assignment() {
 }
 const back = n => { const d = local(S.date); d.setDate(d.getDate() - n); d.setHours(0, 0, 0, 0); return d }
 function today() {
-  if (firstRun()) return first()
+  if (step() >= 0) return ask(); if (firstRun()) return first()
   const n = waiting(), rd = S.drafts.filter(d => kind(d) === 'ready'), p = S.plan, live = p.day >= 1 && p.day <= p.total, from = back(span - 1), prev = back(2 * span - 1), r = S.reports[0], left = (r?.items || []).filter(i => !i.done), hot = S.posts.filter(x => x.times?.n >= 2 && Date.now() - x.at < 7 * DAY && !S.topics.some(t => t.link === x.url))
   const need = [...setup().map(([k, t]) => ({at: `data-set="${k}"`, c: 'none-c', t})), ...todo(true).slice(0, 4).flatMap(g => g[1]).map(d => ({at: `data-go="${d.id}"`, c: col(d), t: name(d), e: kind(d) === 'numbers' ? 'Numbers' : kind(d) === 'ask' ? 'Question' : net(d)}))], list = n ? need : rd.map(d => ({at: `data-go="${d.id}"`, c: col(d), t: name(d), e: net(d)}))
   const li = x => `<li><button ${x.at}><span class="chip ${x.c}"></span><b>${E(x.t)}</b><span>${x.e || ''}</span></button></li>`, talk = [...hot.map(x => ({at: `data-res="${x.id}"`, c: sc(x.subject), t: x.title, e: fm(x.times.n) + ' your usual'})), ...left.map(i => ({at: `data-link="${i.id}"`, c: sc(i.subject), t: i.title, e: {topic: 'Topic', join: 'Reply', reply: 'New reply', asked: 'Question', follow: 'Follow up', trend: 'Trend', read: 'To read', talk: 'Trending', tool: 'Tool', teach: 'Tutorial'}[i.group]}))]
@@ -360,6 +392,7 @@ function setDlg(to) {
   ${S.routine ? `<h3 id="routine">Every day</h3><p>Works while the dashboard is open, and uses your AI plan each time. Leave a time empty to turn it off.</p><div class="set"><label for="rt"><b>Report and drafts</b></label><input class="in tm" type="time" id="rt" data-rt value="${E(S.schedule.report)}"></div><div class="set"><b>What’s new since the report</b><span class="row tms">${[...S.schedule.updates, ''].map((t, i) => `<input class="in tm" type="time" data-ut value="${E(t)}" aria-label="Update ${i + 1}">`).join('')}</span></div>${S.platforms.includes('x') && grok() ? `<label class="set"><span><b>New replies on X, every hour</b>${S.account ? '' : '<p>Add your X name first.</p>'}</span><input type="checkbox" id="rw" ${S.schedule.watch ? 'checked' : ''} ${S.account || S.schedule.watch ? '' : 'disabled'}></label>` : ''}${S.platforms.filter(p => NET[p]).map(p => `<div class="set"><b>${NET[p][0]} drafts a day</b><span class="ord" role="group" aria-label="${NET[p][0]} drafts a day">${[1, 2, 3].map(n => `<button data-pd="${p},${n}" aria-pressed="${(S.perDay[p] || 1) === n}">${n}</button>`).join('')}</span></div>`).join('')}
   <h3><label for="srcs">Where to look</label></h3><p>With commas between them: a place like Reddit, or the address of a newsletter, blog, YouTube channel or GitHub project you follow. These always stay.</p><input class="in" id="srcs" value="${E(S.sources.join(', '))}" placeholder="Reddit, Hacker News, latent.space" autocomplete="off"><p>It also finds places for your subjects. Each week it keeps the ones that give you something and replaces the rest.</p>${(S.places || []).map((p, i) => `<div class="set"><span><b>${E(p.place.replace(/^https?:\/\/(www\.)?|\/$/g, ''))}</b><p>${E(p.why)}</p></span><button class="ghost" data-poff="${i}" aria-label="Remove ${E(p.place)}">Remove</button></div>`).join('')}` : ''}
   <h3>What it learned from your edits</h3>${wait.map(l => `<div class="set"><span>${E(l.text)}</span><span class="row" style="flex-wrap:nowrap"><button class="line" data-les="${l.n},1">Use it</button><button class="ghost" data-les="${l.n},">No</button></span></div>`).join('')}${yes.map(l => `<div class="set"><span>${E(l.text)}</span><button class="ghost" data-les="${l.n},">Stop using</button></div>`).join('')}${S.lessons.length ? '' : '<p>Nothing yet.</p>'}${S.edits > 1 ? `<button class="line" data-do2="learn" ${jobOn('learn') ? 'disabled' : ''} style="margin-top:10px">${jobOn('learn') ? '<span class="wait"></span>Comparing your edits' : 'Look for a pattern'}</button>` : ''}
+  ${S.workspaces ? `<h3 id="spaces">Workspaces</h3><p>One for each account you post from. Each has its own voice, stories, drafts, numbers and schedule. Type a name for a new one, and it asks you the setup questions. Or type the full path to one you have.</p>${fld('wt', 'Name of this one', S.title, 'maxlength="40"')}${spaces().filter(s => !s.here).map(s => `<div class="set wsp"><span><b>${E(s.name)}</b><p>${s.gone ? 'It couldn’t be opened. Look for it in ' : ''}${E(s.dir)}</p></span><span class="row" style="flex-wrap:nowrap">${s.gone ? '' : `<button class="line" data-ws="${s.id}" aria-label="Open ${E(s.name)}">Open</button>`}${s.main ? '' : `<button class="ghost" data-wrm="${s.id}" aria-label="Remove ${E(s.name)} from the dashboard">Remove</button>`}</span></div>`).join('')}<form id="wsf" class="row" style="margin-top:10px"><input class="in" id="nw2" aria-label="New workspace" placeholder="A name, or a folder" autocomplete="off" spellcheck="false" style="flex:1"><button class="line">Add</button></form><p style="margin-top:8px">Removing one only takes it out of this dashboard. Its folder stays.</p>` : ''}
   <h3>Posting</h3><p>Nothing is ever posted for you.</p>`, 'side-sheet')
   if (to) { const e = $('#' + to, D); e?.scrollIntoView({block: 'start'}); (to === 'subjects' ? $('#ns') : e?.matches('input,textarea') ? e : null)?.focus() }
 }
@@ -391,6 +424,9 @@ addEventListener('click', async e => {
     return send('media', {id: t.id, media: m}, {say: d.md === 'del' ? 'Removed.' : '', focus: d.md === 'del' ? '[data-md]' : `[data-md="${d.md}"]:not(:disabled),[data-mi="${mi}"]`})
   }
   if (d.set) return setDlg(d.set); if (d.sc) { const [i, k] = d.sc.split(',').map(Number); if (await send('subject', {from: S.subjects[i], color: k}, {quiet: true})) { setDlg(); $(`[data-sc="${d.sc}"]`)?.focus() } return }
+  if (d.ws) { if (saveT) await saveNote(); return visit(spaces().find(s => s.id === d.ws)) }
+  if (d.wrm) { if (await send('dropWorkspace', {id: d.wrm}, {quiet: true})) { setDlg('spaces'); toast('Removed from the dashboard. Its folder is still there.') } return }
+  if (d.step) return askTo(+d.step); if (d.qrm) { U.step ??= 0; return send('subject', {from: d.qrm}, {focus: '#q'}) }
   if (d.srm) { if (await send('subject', {from: d.srm}, {quiet: true})) { setDlg(); toast(`${d.srm} removed.`, undos.at(-1)) } return }
   if (d.up) { const o = S.ai.map(a => a.name), i = +d.up; [o[i - 1], o[i]] = [o[i], o[i - 1]]; await set({order: o}); return }
   if (d.poff) { if (await send('placeOff', {place: S.places[+d.poff].place}, {quiet: true})) { setDlg('srcs'); toast('Removed. It won’t be suggested again.', undos.at(-1)) } return }
@@ -417,12 +453,13 @@ addEventListener('click', async e => {
 })
 addEventListener('input', e => {
   const t = e.target, d = pick(); if (!S) return
-  if (t.id === 'at' || t.id === 'firstq') U.thought = t.value; else if (t.id === 'pt') U[t.form.dataset.what] = t.value; else if (t.id === 'ed') { U.ed[d.id] = t.value; $('#cap').textContent = cap(t.value, d.platform) } else if (t.id === 'es') U.sl[d.id] = t.value; else if (t.id === 'answer') U.ans[d.id] = t.value; else if (t.dataset.v) (U.nums[d.id] ??= {})[t.dataset.v] = t.value; else if (t.id === 'rq') U.rq = t.value; else if (t.id === 'smp') U.smp = t.value; else if (t.id === 'fi') { hi = 0; return look() } else if (t.id === 'know') { clearTimeout(saveT); saveT = setTimeout(saveNote, 700); return } else if (t.id === 'nl') { $('#nw').hidden = !/linkedin\.|threads\./.test(t.value) || S.posts.some(p => p.url === t.value.trim() && p.at); return } else return; keepLocal()
+  if (t.id === 'at' || t.id === 'firstq') U.thought = t.value; else if (t.id === 'pt') U[t.form.dataset.what] = t.value; else if (t.id === 'ed') { U.ed[d.id] = t.value; $('#cap').textContent = cap(t.value, d.platform) } else if (t.id === 'es') U.sl[d.id] = t.value; else if (t.id === 'answer') U.ans[d.id] = t.value; else if (t.dataset.v) (U.nums[d.id] ??= {})[t.dataset.v] = t.value; else if (t.id === 'q') (U.q ??= {})[step()] = t.value; else if (t.id === 'rq') U.rq = t.value; else if (t.id === 'smp') U.smp = t.value; else if (t.id === 'fi') { hi = 0; return look() } else if (t.id === 'know') { clearTimeout(saveT); saveT = setTimeout(saveNote, 700); return } else if (t.id === 'nl') { $('#nw').hidden = !/linkedin\.|threads\.|instagram\./.test(t.value) || S.posts.some(p => p.url === t.value.trim() && p.at); return } else return; keepLocal()
 })
 // A time changes with every key, so it's saved when the person leaves the box.
 addEventListener('focusout', e => { const t = e.target; if (!t.matches?.('.tm') || t.value === t.defaultValue || !D.open) return; const v = t.value, one = 'rt' in t.dataset; setTimeout(() => routine(one ? {report: v} : {updates: $$('[data-ut]').map(x => x.value)}, v ? `Every day at ${clock(v)}.` : 'Turned off.')) })
 addEventListener('change', async e => {
   const t = e.target
+  if (t.id === 'ws') { const to = spaces().find(s => s.id === t.value); if (saveT && !await saveNote()) { t.value = spaces().find(s => s.here).id; return } return visit(to) } if (t.id === 'wt') return set({title: t.value}, 'Saved.')
   if (t.id === 'mfile') { const f = [...t.files]; t.value = ''; return attach(f) } if (t.id === 'alt') { const d = pick(), m = d.media.map((x, i) => i === mi ? {...x, alt: t.value} : x); return send('media', {id: d.id, media: m}, {quiet: true}) } if (t.id === 'tsub') return send('topicSave', {id: open, subject: t.value}, {focus: '#tsub'})
   if (t.dataset.sn) { if (!t.value.trim()) { t.value = t.dataset.sn; return } if (await send('subject', {from: t.dataset.sn, to: t.value}, {quiet: true})) setDlg(); else t.value = t.dataset.sn; return }
   if (t.id === 'nf' || t.id === 'acc') { const ok = await send(t.id === 'nf' ? 'notesFolder' : 'account', t.id === 'nf' ? {folder: t.value} : {x: t.value}, {quiet: true}); if (ok) { draw(); if (D.open) { setDlg(); toast(t.value.trim() ? 'Saved.' : 'Removed.') } } return }
@@ -435,11 +472,13 @@ addEventListener('submit', async e => {
   e.preventDefault(); const id = e.target.id, v = s => $(s).value.trim()
   if (id === 'codef') { const r = await fetch('/code', {method: 'POST', headers: {'x-content-factory': '1'}, body: JSON.stringify({code: v('#cd')})}).catch(() => null), b = await r?.json(); if (!r?.ok) return code(b?.error || 'The dashboard isn’t running.'); locked = false; document.body.classList.remove('locked'); draw(); return poll() }
   if (id === 'first' || id === 'addf') { const story = e.target.dataset.story, t = v(id === 'first' ? '#firstq' : '#at'); if (!t) return; const [title, ...rest] = t.split('\n'), r = await send(story ? 'story' : 'topic', story ? {text: t} : {title, note: rest.join('\n').trim(), subject: $('[name=ap]:checked')?.value || (id === 'first' ? S.subjects[0] : '') || ''}, {quiet: true}); if (!r) return; U.thought = ''; keepLocal(); shut(); if (story) draw(); else go.topic(r.id); toast(story ? 'Saved to your stories.' : 'Saved to Library.', r.undo) }
+  if (id === 'askf') { const i = step(); if (i && i !== 4 || !v('#q')) return askTo(1); U.step = i; if (await keepAsk(i)) draw('#q'); return }
   if (id === 'pastef') { const w = e.target.dataset.what; if (await send(w === 'piece' ? 'repurpose' : 'profile', {text: v('#pt')}, {quiet: true})) { U[w] = ''; keepLocal(); shut(); draw(); toast(w === 'piece' ? 'Reading it. The posts it finds will be in Library.' : 'Scoring it. This takes a few minutes.') } }
   if (id === 'postf') { const d = e.target.dataset.id, u = v('#pu'); if (!u) return $('#pu').focus(); if (await send('posted', {id: d, url: u}, {quiet: true})) { shut(); draw(); toast('Marked as posted. Its numbers are due tomorrow.', undos.at(-1)) } }
   if (id === 'numf') { const r = await send('numbers', {url: v('#nl'), postedAt: v('#nd'), views: v('#nViews'), replies: v('#nReplies'), follows: v('#nFollows')}, {quiet: true}); if (r) { shut(); go.post(r.id); toast('Saved.', r.undo) } }
   if (id === 'folf') { const r = await send('followers', {counts: Object.fromEntries($$('[data-fol2]').map(x => [x.dataset.fol2, x.value])), views: Object.fromEntries($$('[data-wk]').map(x => [x.dataset.wk, x.value]))}, {quiet: true}); if (r) { shut(); draw(); toast('Saved.', r.undo) } }
   if (id === 'subf') { if (v('#ns') && await send('subject', {to: v('#ns')}, {quiet: true})) { setDlg(); $('#ns').focus() } }
+  if (id === 'wsf') { const r = v('#nw2') && await send('addWorkspace', {name: v('#nw2')}, {quiet: true}); if (r) visit(spaces().find(s => s.id === r.id), 'today') }
   if (id === 'smpf') { const r = await send('sample', {text: v('#smp')}, {quiet: true}); if (r) { U.smp = ''; keepLocal(); setDlg(); toast('Added.', r.undo) } }
 })
 addEventListener('paste', e => { const f = e.clipboardData?.files; if (f?.length && S && view() === 'now' && !D.open) { e.preventDefault(); swap = null; attach(f) } })

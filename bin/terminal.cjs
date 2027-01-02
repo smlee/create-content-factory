@@ -73,8 +73,8 @@ async function open(root, port) {
 }
 
 /* ---------- the first setup ---------- */
-const STEPS = [['dir', 'Folder'], ['sub', 'Subjects'], ['net', 'Platforms'], ['reader', 'Reader'], ['topic', 'First topic'], ['voice', 'Voice'], ['notes', 'Your notes'], ['plan', 'Plan']], PLAN = 7
-const NET = [['x', 'X', '280 characters'], ['linkedin', 'LinkedIn', '3,000 characters'], ['threads', 'Threads', '500 characters']]
+const STEPS = [['dir', 'Folder'], ['sub', 'Subjects'], ['net', 'Platforms'], ['reader', 'Reader'], ['topic', 'First topic'], ['voice', 'Voice'], ['notes', 'Your notes'], ['time', 'Every day'], ['plan', 'Plan']], PLAN = 8
+const NET = [['x', 'X', '280 characters'], ['linkedin', 'LinkedIn', '3,000 characters'], ['threads', 'Threads', '500 characters'], ['instagram', 'Instagram', '2,200 characters']]
 const home = f => path.resolve(f.replace(/^~(?=$|[/\\])/, os.homedir()).replace(/^(['"])(.*)\1$/, '$2'))
 // Numbers or --- separate posts. Without either, the file is one post.
 function posts(file) {
@@ -82,12 +82,13 @@ function posts(file) {
   return parts.map(s => s.trim()).filter(Boolean)
 }
 function setup(create) {
-  const A = {s: 0, at: 0, seen: 0, msg: '', dir: 'my-content', sub: [''], net: [1, 1, 1], reader: '', topic: '', voice: '', notes: '', made: ''}, id = () => A.made ? 'done' : STEPS[A.s][0], text = () => ['dir', 'reader', 'topic', 'voice', 'notes'].includes(id())
+  const A = {s: 0, at: 0, seen: 0, msg: '', dir: 'my-content', sub: [''], net: [1, 1, 1, 0], reader: '', topic: '', voice: '', notes: '', time: '08:00', made: ''}, id = () => A.made ? 'done' : STEPS[A.s][0], text = () => ['dir', 'reader', 'topic', 'voice', 'notes', 'time'].includes(id())
   const ink = i => 'f' + Math.min(i + 1, 7), tidy = () => { const at = A.sub.slice(0, A.at).filter(s => s.trim()).length; A.sub = [...A.sub.filter(s => s.trim()), '']; A.at = at }
   const check = () => { A.dir = A.dir.trim(); if (!A.dir) return 'Type a folder name.'; if (fs.existsSync(home(A.dir))) return `${A.dir} already exists. Nothing in it was touched. Pick another name.` }
   const badVoice = () => { if (!A.voice.trim()) return; try { if (!posts(A.voice).length) return 'That file is empty.' } catch { return 'That file isn’t there. Check the name, or leave it empty.' } }
   const notesAt = () => { const v = A.notes.trim(); return folder(/^([~'"/]|[a-z]:[\\/])/i.test(v) ? v : path.resolve(v)) }
   const badNotes = () => { if (A.notes.trim()) try { notesAt() } catch (e) { return e.message } }
+  const badTime = () => { if (A.time.trim() && !/^([01]\d|2[0-3]):[0-5]\d$/.test(A.time.trim())) return 'Use a time like 08:00, or leave it empty.' }
   function body(w) {
     const {L, p, gap, para, h, opt} = block(w), inp = (v, hint) => p(['› ', 'b'], [fit(v, w - 4)], ['▌'], [v ? '' : ' ' + cut(hint, w - 5), 's'])
     switch (id()) {
@@ -98,7 +99,8 @@ function setup(create) {
       case 'topic': h('What did someone ask you lately?', 'It becomes your first topic.'); inp(A.topic, 'How do I ask for more money?'); break
       case 'voice': h('Got five posts you wrote without AI?', 'Give a file to copy them from, with --- between posts. Drafts are compared with it.'); inp(A.voice, '~/posts.md'); gap(); para('Or leave it empty and paste them into the dashboard.'); break
       case 'notes': h('Do you keep notes in a folder?', 'It can look there for true stories to post about. An Obsidian vault works too.'); inp(A.notes, '~/notes'); gap(); para('It only reads. You approve each story before it’s used.'); break
-      case 'plan': { const n = A.voice.trim() && !badVoice() ? posts(A.voice).length : 0; h('Here’s everything that will happen'); p(['Create   ', 's'], ['Your files in ' + fit(A.dir, w - 24)]); if (n) p(['Copy     ', 's'], [`${n} ${n === 1 ? 'post' : 'posts'} from ${fit(A.voice, w - 28)}`]); if (A.notes.trim() && !badNotes()) p(['Read     ', 's'], [fit(A.notes, w - 24) + ', when you ask']); p(['Post     ', 's'], ['Nothing, ever. That’s your job.']); gap(); opt(A.at === 0, 'Create my workspace'); opt(A.at === 1, 'Change something'); break }
+      case 'time': h('When should it start each day?', 'It looks for trends and posts to answer, then writes your drafts.'); inp(A.time, '08:00'); gap(); para('It runs while the dashboard is open and uses your AI plan. Leave it empty to start it yourself.'); break
+      case 'plan': { const n = A.voice.trim() && !badVoice() ? posts(A.voice).length : 0; h('Here’s everything that will happen'); p(['Create   ', 's'], ['Your files in ' + fit(A.dir, w - 24)]); if (n) p(['Copy     ', 's'], [`${n} ${n === 1 ? 'post' : 'posts'} from ${fit(A.voice, w - 28)}`]); if (A.notes.trim() && !badNotes()) p(['Read     ', 's'], [fit(A.notes, w - 24) + ', when you ask']); if (A.time.trim()) p(['Research ', 's'], [`Every day at ${A.time.trim()}, with drafts`]); p(['Post     ', 's'], ['Nothing, ever. That’s your job.']); gap(); opt(A.at === 0, 'Create my workspace'); opt(A.at === 1, 'Change something'); break }
       case 'done': h('Your workspace is ready'); para('To open the dashboard another day:'); p(['cd ' + fit(A.dir, w - 3), 'b']); p(['npx create-content-factory open', 'b']); gap(); opt(A.at === 0, 'Open the dashboard'); opt(A.at === 1, 'Close')
     }
     if (A.msg) { gap(); para(A.msg, 'b') } return L
@@ -111,25 +113,25 @@ function setup(create) {
   const keys = () => ({sub: A.sub[A.at] ? 'Enter add  ↑↓ move  Esc back' : 'Enter next  ↑↓ move  Esc back', net: 'Space choose  ↑↓ move  Enter next  Tab plan  Esc back', plan: '↑↓ move  Enter choose  Esc back', done: '↑↓ move  Enter choose', dir: 'Enter next  Ctrl C quit'})[id()] || 'Enter next, even if empty  Tab plan  Esc back'
   const draw = () => {
     const it = i => { const on = !A.made && A.s === i, dn = A.made || i < A.seen || i < A.s, empty = i > 2 && i < PLAN && !A[STEPS[i][0]]; return [[on ? '● ' : dn ? (empty ? '─ ' : '✓ ') : '○ ', on ? '' : dn && !empty ? 'ok' : 's'], [STEPS[i][1], on ? 'b' : dn ? '' : 's']] }
-    frame({body: body(room()), rail: [[], [['Needed', 's']], it(0), it(1), it(2), [], [['Can wait', 's']], it(3), it(4), it(5), it(6), [], it(7)], right: [[['Your first ticket', 's']], [], ...tick(34)], corner: A.made ? '' : A.s < 3 ? `${A.s + 1} of 3 needed` : A.s < PLAN ? 'Can wait' : 'Plan', keys: keys()})
+    frame({body: body(room()), rail: [[], [['Needed', 's']], it(0), it(1), it(2), [], [['Can wait', 's']], it(3), it(4), it(5), it(6), it(7), [], it(8)], right: [[['Your first ticket', 's']], [], ...tick(34)], corner: A.made ? '' : A.s < 3 ? `${A.s + 1} of 3 needed` : A.s < PLAN ? 'Can wait' : 'Plan', keys: keys()})
   }
   const go = n => { if (id() === 'sub') tidy(); A.s = n; A.seen = Math.max(A.seen, n); A.at = 0; A.msg = ''; draw() }, tell = m => { A.msg = m; draw() }
   const make = () => {
-    let m = check(); if (m) { go(0); return tell(m) } m = badVoice(); if (m) { go(5); return tell(m) } m = badNotes(); if (m) { go(6); return tell(m) }
-    try { create(home(A.dir), {channels: NET.filter((n, i) => A.net[i]).map(n => n[0]), subjects: A.sub.map(s => s.trim()).filter(Boolean), reader: A.reader.trim(), topic: A.topic.trim(), samples: A.voice.trim() ? posts(A.voice) : [], notes: A.notes.trim() ? notesAt() : ''}) } catch (e) { return tell('Couldn’t create it: ' + e.message) }
+    let m = check(); if (m) { go(0); return tell(m) } m = badVoice(); if (m) { go(5); return tell(m) } m = badNotes(); if (m) { go(6); return tell(m) } m = badTime(); if (m) { go(7); return tell(m) }
+    try { create(home(A.dir), {channels: NET.filter((n, i) => A.net[i]).map(n => n[0]), subjects: A.sub.map(s => s.trim()).filter(Boolean), reader: A.reader.trim(), topic: A.topic.trim(), samples: A.voice.trim() ? posts(A.voice) : [], notes: A.notes.trim() ? notesAt() : '', report: A.time.trim()}) } catch (e) { return tell('Couldn’t create it: ' + e.message) }
     A.made = home(A.dir); A.at = 0; A.msg = ''; draw()
   }
   const enter = () => {
     const k = id(); if (k === 'dir') { const m = check(); return m ? tell(m) : go(1) }
     if (k === 'sub') { if (!A.sub.some(s => s.trim())) return tell('Name at least one subject.'); if (A.sub[A.at].trim()) { tidy(); A.at++; A.msg = ''; return draw() } return go(2) }
-    if (k === 'net' && !A.net.some(Boolean)) return tell('Pick at least one platform.'); if (k === 'voice') { const m = badVoice(); if (m) return tell(m) } if (k === 'notes') { const m = badNotes(); if (m) return tell(m) }
+    if (k === 'net' && !A.net.some(Boolean)) return tell('Pick at least one platform.'); if (k === 'voice') { const m = badVoice(); if (m) return tell(m) } if (k === 'notes') { const m = badNotes(); if (m) return tell(m) } if (k === 'time') { const m = badTime(); if (m) return tell(m) }
     if (k === 'plan') return A.at ? go(0) : make(); if (k === 'done') { if (A.at) { leave('Your files are in ' + A.made); return process.exit() } return open(A.made).catch(e => { leave(e.message); process.exit(1) }) } go(A.s + 1)
   }
   let pasting = false
   screen(draw, (s, k) => {
     if (k.ctrl && k.name === 'c') { leave(A.made ? 'Your files are in ' + A.made : 'Nothing was created.'); return process.exit(A.made ? 0 : 130) }
     if (k.name === 'paste-start') { pasting = true; return } if (k.name === 'paste-end') { pasting = false; return }
-    if (k.name === 'return' || k.name === 'enter') return pasting ? undefined : enter(); const n = {sub: A.sub.length, net: 3, plan: 2, done: 2}[id()] || 0
+    if (k.name === 'return' || k.name === 'enter') return pasting ? undefined : enter(); const n = {sub: A.sub.length, net: NET.length, plan: 2, done: 2}[id()] || 0
     if (k.name === 'escape') return A.made ? undefined : A.s ? go(A.s - 1) : draw()
     if (k.name === 'tab') return id() === 'net' && !A.net.some(Boolean) ? enter() : !A.made && A.s > 1 && A.s < PLAN ? go(PLAN) : undefined
     if (k.name === 'up' || k.name === 'down') { if (!n) return; const to = A.at + (k.name === 'up' ? -1 : 1); A.at = id() === 'sub' ? Math.max(0, Math.min(n - 1, to)) : (to + n) % n; A.msg = ''; return draw() }

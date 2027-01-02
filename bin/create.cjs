@@ -2,9 +2,9 @@
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
-const help = 'Usage: create-content-factory                    answer a few questions, then open the dashboard\n       create-content-factory open [directory] [--port 4747]\n       create-content-factory [directory] [--platforms x,linkedin,threads] [--date YYYY-MM-DD]\n       create-content-factory [directory] --day [--date YYYY-MM-DD]\nDefaults: content-factory, all platforms, local date. --day adds a brief to an existing workspace.'
-const names = {x:'X', linkedin:'LinkedIn', threads:'Threads'}
-const limits = {x:280, linkedin:3000, threads:500}
+const help = 'Usage: create-content-factory                    answer a few questions, then open the dashboard\n       create-content-factory open [directory] [--port 4747]\n       create-content-factory [directory] [--platforms x,linkedin,threads,instagram] [--date YYYY-MM-DD]\n       create-content-factory [directory] --day [--date YYYY-MM-DD]\nDefaults: content-factory, X, LinkedIn and Threads, local date. --day adds a brief to an existing workspace.'
+const names = {x:'X', linkedin:'LinkedIn', threads:'Threads', instagram:'Instagram'}
+const limits = {x:280, linkedin:3000, threads:500, instagram:2200}
 const write = (file, data) => fs.writeFileSync(file, data+'\n', {flag:'wx', mode:0o600})
 const today = () => { const now=new Date(); return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10) }
 async function main(args) {
@@ -30,15 +30,15 @@ async function main(args) {
   console.log('Created '+brief)
   if(!day) console.log('Start with '+path.join(root,'voice.md')+'\nOpen the dashboard with: npx create-content-factory open '+(/\s/.test(dir||'')?JSON.stringify(dir):dir||'content-factory'))
 }
-function create(root,{channels,date=today(),day,subjects=[],reader='',samples=[],topic,notes}={}) {
+function create(root,{channels,date=today(),day,subjects=[],reader='',samples=[],topic,notes,title,ai,report}={}) {
   const d=new Date(date+'T12:00:00Z')
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(d)||d.toISOString().slice(0,10)!==date) throw Error('Invalid date. Use YYYY-MM-DD.')
   const config=path.join(root,'factory.json')
   if(day) {
     if(channels) throw Error('Edit factory.json to change platforms before using --day.')
     channels=JSON.parse(fs.readFileSync(config,'utf8')).platforms
-  } else channels ??= Object.keys(names)
-  if(!Array.isArray(channels)||!channels.length||channels.some(k=>typeof k!=='string'||!Object.hasOwn(names,k))||new Set(channels).size!==channels.length) throw Error('Choose each of x, linkedin, threads at most once.')
+  } else channels ??= ['x','linkedin','threads']
+  if(!Array.isArray(channels)||!channels.length||channels.some(k=>typeof k!=='string'||!Object.hasOwn(names,k))||new Set(channels).size!==channels.length) throw Error('Choose each of x, linkedin, threads, instagram at most once.')
   const heading=d.toLocaleDateString('en-US',{dateStyle:'full',timeZone:'UTC'})
   const brief=path.join(root,'daily',date+'.md')
   if(!day) {
@@ -46,7 +46,7 @@ function create(root,{channels,date=today(),day,subjects=[],reader='',samples=[]
     fs.mkdirSync(path.dirname(root),{recursive:true})
     fs.mkdirSync(root,{mode:0o700})
     fs.mkdirSync(path.join(root,'daily'),{mode:0o700})
-    write(config,JSON.stringify({platforms:channels,goal:{platform:channels.includes('x')?'x':channels[0],followers:100000,start:'',weeks:8},subjects,reader,...(notes&&{notes:[notes]}),ai:{order:['codex','claude','agy','grok','opencode']}},null,2))
+    write(config,JSON.stringify({platforms:channels,goal:{platform:channels.includes('x')?'x':channels[0],followers:100000,start:'',weeks:8},subjects,reader,...(title&&{title}),...(notes&&{notes:[notes]}),...(report&&{schedule:{report,updates:[],watch:false}}),ai:ai||{order:['codex','claude','agy','grok','opencode']}},null,2))
     write(path.join(root,'.gitignore'),'*\n!.gitignore')
     write(path.join(root,'voice.md'),'# My voice\n\nWho I want to reach and what they need:\n\nTopics I know firsthand:\n\nPaste five posts you wrote without AI, on different subjects. Three is the least. Don\'t tidy them.\n\n'+Array.from({length:Math.max(5,samples.length)},(_,i)=>(i+1)+'.'+(samples[i]?' '+samples[i]:'')).join('\n')+'\n\nA sentence I rejected and my correction:\n\nPersonal details to keep private:')
     write(path.join(root,'review.md'),`# Independent review
@@ -79,7 +79,7 @@ Run npx create-content-factory open inside this folder for the dashboard. It sho
 4. After publishing manually, record separate rows in results.csv at 6, 24, 48 and 72 hours. Use timestamps with time zones. Leave unknown values blank. Compare the same account, metric and age.
 5. Run npx create-content-factory . --day inside this folder for the next local date. Edit factory.json to change platforms.
 
-To have an AI do the research and drafts, ask it to read skill/SKILL.md. To have it finish the setup or bring over another system, ask it to follow skill/setup.md. Your notes go to the company behind the AI you choose. Nothing runs by itself unless you choose times in the dashboard's settings, and nothing is ever posted for you.`)
+To have an AI do the research and drafts, ask it to read skill/SKILL.md. To have it finish the setup or bring over another system, ask it to follow skill/setup.md. Your notes go to the company behind the AI you choose. Nothing runs by itself unless you chose a time during setup or in the dashboard's settings, and nothing is ever posted for you.`)
   }
   const sections=channels.map(k=>'### '+names[k]+'\n\nAccount and audience:\n\nAngle and reader benefit:\n\nDraft (target up to '+limits[k]+' characters):\n\nReview notes:\n\nRevised copy:\n\nAuthor decision: pending').join('\n\n')
   write(brief,`# ${heading}
@@ -101,7 +101,8 @@ Pick one goal per post (discovery, conversation, followers or product interest).
 ${sections}`)
   return brief
 }
-main(process.argv.slice(2)).catch(error=>{
+module.exports={create}
+if(require.main===module) main(process.argv.slice(2)).catch(error=>{
   console.error(error.code==='EEXIST'?'Already exists. No files overwritten.':error.message)
   process.exitCode=1
 })

@@ -19,11 +19,11 @@ Choose **Get today's report** on Today. It finds what people are asking about in
 
 ## Say one idea differently on each platform
 
-Open a topic in Library and draft it once for X, once for LinkedIn and once for Threads. Each draft is written for the people there. If an idea doesn't belong on a platform, it says so and tells you why.
+Open a topic in Library and draft it once for each place you post. Each draft is written for the people there. If an idea doesn't belong on a platform, it says so and tells you why.
 
 ## Turn a post into a carousel
 
-Choose **Make it a carousel** on a post in To do, or **Draft a carousel** on a topic in Library. You get 6 to 12 slides, checked the same way as any draft. Change any of the words, then save a PDF for LinkedIn or pictures for X and Threads.
+Choose **Make it a carousel** on a post in To do, or **Draft a carousel** on a topic in Library. You get 6 to 12 slides, checked the same way as any draft. Change any of the words, then save a PDF for LinkedIn or pictures for X, Instagram and Threads.
 
 ![A carousel draft, with its slides under the post](images/carousel.png)
 

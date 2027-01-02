@@ -32,16 +32,20 @@ Most of this is in the dashboard's settings.
 
 ```json
 {
-  "platforms": ["x", "linkedin", "threads"],
+  "platforms": ["x", "linkedin", "threads", "instagram"],
   "subjects": ["Finding clients", "Pricing"],
   "reader": "People about to go freelance",
   "goal": {"platform": "x", "followers": 100000, "weeks": 8, "start": "2027-01-04"},
   "accounts": {"x": "yourname"},
   "name": "Your Name",
+  "title": "Freelance",
+  "workspaces": ["/home/you/second-account"],
   "notes": ["/home/you/notes"],
   "ai": {"order": ["codex", "claude", "agy", "grok", "opencode"]}
 }
 ```
+
+`title` is what the dashboard calls this workspace. `workspaces` lists the others it shows, and only counts in the folder you open the dashboard from. See [more than one account](dashboard.md#more-than-one-account).
 
 ### Choosing the AI
 

@@ -2,7 +2,7 @@
 
 What to write on each day of [the plan](plan.md). The types and days follow Max Levoshin's plan. The recipes put his advice in different words. The script reads the `Days` and `Second` lines: `Second` is the type for a second post on that day. Days and second posts the plan leaves open take turns: a tutorial, a trend, a true story. `From` says where the topic comes from: `found` is the day's report, `either` is the report or the person's own material, and no line means only their own.
 
-On X, everything has to fit in 280 characters. On LinkedIn and Threads, keep the type and adapt it to the platform.
+On X, everything has to fit in 280 characters. On LinkedIn, Threads and Instagram, keep the type and adapt it to the platform.
 
 ## Introduction
 Days: 1, 7, 27

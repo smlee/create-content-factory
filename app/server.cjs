@@ -2,16 +2,18 @@
 // The dashboard. It reads and writes the same files as the skill, and never posts anything.
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), crypto = require('node:crypto'), os = require('node:os')
 const {spawn, execFile} = require('node:child_process')
-const HOUR = 36e5, SITE = {'x.com': 'x', 'twitter.com': 'x', 'linkedin.com': 'linkedin', 'threads.net': 'threads', 'threads.com': 'threads'}
+const HOUR = 36e5, SITE = {'x.com': 'x', 'twitter.com': 'x', 'linkedin.com': 'linkedin', 'threads.net': 'threads', 'threads.com': 'threads', 'instagram.com': 'instagram'}
 const TYPES = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm'}
 const FILES = {'/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/slides.js': ['slides.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'], '/font.woff2': ['font.woff2', 'font/woff2']}
 class Refused extends Error {}
 const no = m => { throw new Refused(m) }
+const clean = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim()
 
 /* ---------- the workspace ---------- */
-function workspace(root) {
+function workspace(root, shared = {wake: []}) {
   if (!fs.existsSync(path.join(root, 'factory.json'))) throw Error(`No Content Factory in ${root}. Create one first, or open the folder that has factory.json.`)
-  process.chdir(root)
+  // The skill works in the current folder, so each turn starts by going to its own.
+  const enter = () => { try { process.chdir(root) } catch { no(`The folder ${root} is gone.`) } }; enter()
   // The folder's own copy of the skill runs the show, so changes made there count. An older copy falls back to this one.
   let script = path.join(root, 'skill', 'factory.cjs'), F
   try { F = require(script) } catch {}
@@ -23,7 +25,7 @@ function workspace(root) {
   const day = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
   const saveSettings = f => { const c = settings(); f(c); put('factory.json', JSON.stringify(c, null, 2)) }
   const saveNotes = f => { const n = notes(), r = f(n); put('dashboard.json', JSON.stringify(n, null, 1)); return r }
-  const line = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim()
+  const line = clean
   const append = (f, t) => fs.appendFileSync(at(f), (read(f) && !read(f).endsWith('\n') ? '\n' : '') + t + '\n', {mode: 0o600})
 
   // Undo puts files back the way they were, unless something else has changed them since.
@@ -42,30 +44,32 @@ function workspace(root) {
 
   const cli = (...args) => new Promise((ok, bad) => execFile(process.execPath, [script, ...args], {cwd: root, encoding: 'utf8'}, (e, out, err) => e ? bad(new Refused(line(err || out) || 'That did not work.')) : ok(out.trim())))
 
-  /* Work that takes minutes runs one at a time. */
+  /* Work that takes minutes runs one at a time, across every workspace in the dashboard. */
   const jobs = []; let child, stopping
   function queue(job) {
     if (jobs.some(j => j.state !== 'failed' && j.key === job.key)) no('That is already being worked on.')
     jobs.push({id: crypto.randomUUID(), state: 'waiting', step: '', at: Date.now(), ...job}); next()
   }
   function next() {
-    const job = jobs.find(j => j.state === 'waiting'); if (child || stopping || !job) return
-    job.state = 'working'; job.at = Date.now()
+    const job = jobs.find(j => j.state === 'waiting'); if (shared.busy || stopping || !job) return
+    shared.busy = true; job.state = 'working'; job.at = Date.now()
     const file = at(`.notes-${job.id}.md`); if (job.notes) fs.writeFileSync(file, job.notes, {mode: 0o600})
     let out = '', err = ''
     child = spawn(process.execPath, [script, ...job.args, ...(job.notes ? ['--notes', file] : [])], {cwd: root, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe']})
     child.stdout.on('data', d => { out += d; job.step = out.match(/^ {2}(\w+): \w+$/gm)?.at(-1).trim().split(':')[0] || '' }); child.stderr.on('data', d => { err += d })
     const end = code => {
       if (!child) return
-      child = null; fs.rmSync(file, {force: true}); if (stopping) return
+      child = null; shared.busy = false; fs.rmSync(file, {force: true}); if (stopping) return shared.wake.forEach(f => f())
       const ids = [...out.matchAll(/^Draft ID: (\S+)/gm)].map(m => m[1]), trouble = line(err) || out.match(/^No \w+ draft: .+$/gm)?.join(' ')
       if (ids.length && job.topic) saveNotes(n => { for (const id of ids) n.drafts[id] = {...n.drafts[id], topic: job.topic} })
       if (code && trouble || code === null) Object.assign(job, {state: 'failed', message: trouble || 'It stopped before it finished.'})
       else { if (job.kind === 'learn') job.message = line(out.split('\n').slice(1).join(' ')); if (job.kind === 'numbers') job.message = out.match(/^Added \d+ .*$/m)?.[0]; if (job.kind === 'watch') job.message = out.match(/^Found \d+ .*$/m)?.[0] || (job.auto ? '' : 'Nothing new on X.'); if (job.kind === 'notes') { const n = +out.match(/^Found (\d+)/m)?.[1] || 0; job.message = n ? `Found ${n}. Check ${n === 1 ? 'it' : 'them'} in Library.` : out.match(/^No .*$/m)?.[0] || `Nothing new to use.${/more to read/.test(out) ? ' There are more notes to read.' : ''}` } if (job.kind === 'review') job.message = (out.match(/^(Reviewed|A review needs) .*$/m)?.[0] || '').replace(/^Reviewed .*$/, `$& It’s in Results.`); if (job.kind === 'profile') job.message = out.match(/^Your LinkedIn profile: .*$/m)?.[0]; if (job.kind === 'repurpose') job.message = takeIdeas(out) || out.match(/^Found nothing .*$/m)?.[0]; jobs.splice(jobs.indexOf(job), 1); if (job.message) said = {id: job.id, text: job.message} }
-      next()
+      // The others go first, so one busy workspace can't keep them waiting.
+      shared.wake.push(...shared.wake.splice(0, shared.wake.indexOf(next) + 1)); shared.wake.forEach(f => f())
     }
     child.on('error', () => end(null)); child.on('close', end)
   }
+  shared.wake.push(next)
   let said
   // Ideas found in a longer piece become topics, with the person's own words already in them.
   function takeIdeas(out) {
@@ -117,6 +121,7 @@ function workspace(root) {
       return {...p, ...main, reach: !(main.h < 20) && F.reach?.(p.platform, p.at, views) || null, opening: open[id] || '', draft: e?.draft || '', text: e?.final || '', title: e?.final?.split('\n')[0] || p.notes.split(/\. /)[0] || p.url.replace(/^https?:\/\/(www\.)?/, ''), subject: d ? subjectOf(d, n) : '', times: c ? {n: c.times, usual: c.usual, of: c.of, age: c.age, measure: c.measure} : null}
     }).sort((a, b) => (b.at || 0) - (a.at || 0))
   }
+  const title = () => { try { return clean(settings().title) || path.basename(root) } catch { return path.basename(root) } }
   const subjectOf = (d, n) => n.topics.find(t => t.id === n.drafts[d.id]?.topic)?.subject || d.subject
   function onPath(cmd) { const ext = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']; return (process.env.PATH || '').split(path.delimiter).some(p => ext.some(e => fs.existsSync(path.join(p, cmd + e)))) || path.isAbsolute(cmd) && fs.existsSync(cmd) }
 
@@ -145,7 +150,7 @@ function workspace(root) {
       stories: read('stories.md').split('\n').filter(l => /^[-*] \S/.test(l)).map(l => l.slice(2)), samples: F.samples().length,
       account: F.handle(c), notesFolder: [c.notes].flat().filter(Boolean)[0] || '', found: F.noted().found.filter(o => o.state === 'new').map(o => ({id: o.id, quote: o.quote, subject: o.subject, file: path.basename(o.file)})),
       lessons: F.lessonLines().map(l => { const m = /^- \[(.)\] (\d+)\. (.*?)(?: _Seen in (.*)_)?$/i.exec(l); return m && {n: m[2], state: m[1].toLowerCase(), text: m[3], seen: m[4] || ''} }).filter(Boolean), edits: [...ex.values()].filter(e => e.final && e.ai.trim() !== e.final.trim()).length,
-      schedule: {report: '', updates: [], watch: false, ...c.schedule}, sources: c.sources || [], places: (() => { try { return JSON.parse(read('places.json') || '{}').places || [] } catch { return [] } })(), perDay: c.perDay || {}, routine: !!F.ROUTINE, more: F.ROUTINE >= 2, least: F.LEAST, name: c.name || '', patterns: F.patterns ? Object.fromEntries(Object.keys(F.NAMES).map(p => [p, F.patterns(p)])) : {}, reviews: F.reviewed ? Object.fromEntries(Object.entries(F.reviewed()).map(([p, {labels, ...v}]) => [p, {...v, more: v.more.map(x => ({...x, posts: x.posts.map(key)})), stop: v.stop.map(x => ({...x, posts: x.posts.map(key)}))}])) : {}, profile: F.scored?.() || null,
+      schedule: {report: '', updates: [], watch: false, ...c.schedule}, sources: c.sources || [], places: (() => { try { return JSON.parse(read('places.json') || '{}').places || [] } catch { return [] } })(), perDay: c.perDay || {}, routine: !!F.ROUTINE, more: F.ROUTINE >= 2, least: F.LEAST, name: c.name || '', title: title(), patterns: F.patterns ? Object.fromEntries(Object.keys(F.NAMES).map(p => [p, F.patterns(p)])) : {}, reviews: F.reviewed ? Object.fromEntries(Object.entries(F.reviewed()).map(([p, {labels, ...v}]) => [p, {...v, more: v.more.map(x => ({...x, posts: x.posts.map(key)})), stop: v.stop.map(x => ({...x, posts: x.posts.map(key)}))}])) : {}, profile: F.scored?.() || null,
       jobs: jobs.map(({args, notes, key, ...j}) => j), said
     }
   }
@@ -156,7 +161,7 @@ function workspace(root) {
   const textOf = id => notes().drafts[id]?.text || draft(id).text
   const D = 'dashboard.json'
   const change = (id, f) => { draft(id); return undoable([D], () => { meta(id, f) }) }
-  const platformOk = p => F.NAMES[p] ? p : no('Choose X, LinkedIn or Threads.')
+  const platformOk = p => F.NAMES[p] ? p : no('Choose X, LinkedIn, Threads or Instagram.')
   const topic = (n, id) => n.topics.find(t => t.id === id) || no('That topic is gone.')
   const web = u => { let x; try { x = new URL(line(u)) } catch { no('That link isn’t complete. Copy the whole address.') } if (!/^https?:$/.test(x.protocol)) no('Use a link that starts with https.'); return x.href }
   const platformOf = u => SITE[new URL(u).hostname.replace(/^(www|mobile|m)\./, '')]
@@ -177,7 +182,7 @@ function workspace(root) {
     anyway: ({id}) => change(id, m => { m.anyway = true }),
     async posted({id, url}) {
       const d = draft(id), t = textOf(id), link = line(url) ? web(url) : '', file = at(`.keep-${process.pid}.txt`)
-      if (link && platformOf(link) !== d.platform) no(`That isn’t a ${F.NAMES[d.platform]} link.`)
+      if (link && platformOf(link) !== d.platform) no(`That link isn’t from ${F.NAMES[d.platform]}.`)
       const before = [D, 'examples.jsonl'].map(n => [n, fs.existsSync(at(n)) ? read(n) : null])
       fs.writeFileSync(file, t, {mode: 0o600})
       try { await cli('keep', id, file, ...(link ? ['--url', link] : [])) } finally { fs.rmSync(file, {force: true}) }
@@ -247,7 +252,7 @@ function workspace(root) {
 
     numbers({url, postedAt, views, replies, follows, draft: id}) {
       // Numbers brought in from somewhere else may have a short name where the link would be.
-      const known = posts(notes(), []).find(p => F.link(p.url) === F.link(line(url))), link = known?.url || web(url || no('Paste the link to the post.')), platform = known?.platform || platformOf(link) || no('Use a link to a post on X, LinkedIn or Threads.')
+      const known = posts(notes(), []).find(p => F.link(p.url) === F.link(line(url))), link = known?.url || web(url || no('Paste the link to the post.')), platform = known?.platform || platformOf(link) || no('Use a link to a post on X, LinkedIn, Threads or Instagram.')
       const when = F.postedAt({post_url: link}) || known?.at || id && notes().drafts[id]?.postedAt || Date.parse(postedAt || ''), v = [whole(views, 'Views') || no('Views needs a number.'), whole(replies, 'Replies'), whole(follows, 'Follows')]
       if (!when) no('Say when you posted it.'); if (when > Date.now()) no('That date is in the future.')
       const files = ['results.csv', 'examples.jsonl']
@@ -267,14 +272,14 @@ function workspace(root) {
       return undoable(['followers.csv', 'views.csv'], () => { put('followers.csv', 'date,platform,followers', rows); put('views.csv', 'date,platform,views', views) })
     },
 
-    settings({reader, platforms, goal, order, name}) {
+    settings({reader, platforms, goal, order, name, title}) {
       if (platforms && (!Array.isArray(platforms) || !platforms.length || platforms.some(p => !F.NAMES[p]))) no('Keep at least one platform.')
       if (goal?.start && (!/^\d{4}-\d{2}-\d{2}$/.test(goal.start) || isNaN(Date.parse(goal.start)))) no('Use a real date.')
       if (goal?.followers !== undefined && !(Number.isInteger(goal.followers) && goal.followers > 0)) no('The goal needs a whole number.')
       if (goal?.weeks !== undefined && !(Number.isInteger(goal.weeks) && goal.weeks > 0 && goal.weeks <= 104)) no('Use 1 to 104 weeks.')
       if (goal?.platform) platformOk(goal.platform)
       const known = {...F.AI, ...settings().ai?.custom}; if (order && (!Array.isArray(order) || !order.length || order.some(o => !known[o]))) no('Keep at least one AI.')
-      saveSettings(c => { if (typeof reader === 'string') c.reader = line(reader); if (typeof name === 'string') c.name = line(name).slice(0, 60); if (platforms) c.platforms = Object.keys(F.NAMES).filter(p => platforms.includes(p)); if (goal) { c.goal = {...F.GOAL, ...c.goal}; for (const k of ['start', 'followers', 'weeks', 'platform']) if (goal[k] !== undefined) c.goal[k] = goal[k] } if (order) c.ai = {...c.ai, order: [...new Set(order)]} })
+      saveSettings(c => { if (typeof reader === 'string') c.reader = line(reader); if (typeof name === 'string') c.name = line(name).slice(0, 60); if (typeof title === 'string') c.title = line(title).slice(0, 40) || undefined; if (platforms) c.platforms = Object.keys(F.NAMES).filter(p => platforms.includes(p)); if (goal) { c.goal = {...F.GOAL, ...c.goal}; for (const k of ['start', 'followers', 'weeks', 'platform']) if (goal[k] !== undefined) c.goal[k] = goal[k] } if (order) c.ai = {...c.ai, order: [...new Set(order)]} })
     },
     subject({from, to, color}) {
       const list = (settings().subjects || []).filter(s => s.trim()), name = line(to)
@@ -310,7 +315,7 @@ function workspace(root) {
     if (done.size > 200) for (const id of done) if (!id.startsWith(date)) done.delete(id)
   }
   async function upload(req, q) {
-    const id = draft(q.get('draft')).id, name = path.basename(q.get('name') || 'file').slice(0, 120), ext = name.split('.').pop().toLowerCase(), swap = q.get('swap')
+    const id = q.get('draft'), name = path.basename(q.get('name') || 'file').slice(0, 120), ext = name.split('.').pop().toLowerCase(), swap = q.get('swap')
     if (!TYPES[ext]) no(`${name}: use a JPG, PNG, GIF, WebP, MP4, MOV or WebM file.`)
     const file = crypto.randomUUID().slice(0, 8) + '.' + ext, full = at('media', id, file), max = (TYPES[ext].startsWith('video') ? 5120 : 15) * 1048576
     fs.mkdirSync(path.dirname(full), {recursive: true, mode: 0o700})
@@ -323,7 +328,7 @@ function workspace(root) {
     if (old) fs.rmSync(at('media', id, old), {force: true})
     return {file}
   }
-  return {F, state, actions, upload, at, tick, stop: () => { stopping = true; stopJob() }}
+  return {F, root, enter, title, draft, saveSettings, state, actions, upload, at, tick, stop: () => { stopping = true; shared.wake = shared.wake.filter(f => f !== next); stopJob() }}
 }
 
 /* ---------- the network ---------- */
@@ -342,9 +347,32 @@ const reach = (ip, port, id) => new Promise(ok => { const r = http.get({host: ip
 
 /* ---------- the server ---------- */
 async function start(root, {port = 4747, exact = false} = {}) {
-  const W = workspace(path.resolve(root)), me = crypto.randomUUID(), newCode = () => String(crypto.randomInt(1e6)).padStart(6, '0'), YEAR = 31536000
+  const home = path.resolve(root), shared = {wake: []}, tagOf = dir => crypto.createHash('sha1').update(dir).digest('hex').slice(0, 8)
+  // One dashboard can hold several workspaces, one for each account. The folder it was opened from lists the others.
+  const first = workspace(home, shared), spaces = new Map([[tagOf(home), {dir: home, W: first}]])
+  const join = dir => { let W; try { W = workspace(dir, shared) } catch {} const id = tagOf(dir); spaces.set(id, {dir, W}); return id }
+  let listed = []; try { listed = [JSON.parse(fs.readFileSync(path.join(home, 'factory.json'), 'utf8')).workspaces || []].flat() } catch {}
+  for (const d of listed) if (typeof d === 'string' && !spaces.has(tagOf(path.resolve(home, d)))) join(path.resolve(home, d))
+  const full = W => ({...W.state(), workspaces: [...spaces].map(([id, {dir, W: w}]) => ({id, dir, name: w ? w.title() : path.basename(dir), main: dir === home, here: w === W, gone: !w || !fs.existsSync(path.join(dir, 'factory.json'))}))})
+  const add = ({name}) => {
+    const v = clean(name) || no('Type a name first.'); let dir
+    if (/[\\/]|^~/.test(v)) { try { dir = require('../skill/factory.cjs').folder(v) } catch { no('There is no folder there. Type its full path.') } if (!fs.existsSync(path.join(dir, 'factory.json'))) no('That folder isn’t a Content Factory workspace. To make a new one, type a name.') }
+    else {
+      const slug = v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || no('Use a name with letters or numbers.'); dir = path.join(path.dirname(home), slug)
+      if (fs.existsSync(dir)) no(`${dir} already exists. Pick another name, or type that full path if it’s a workspace.`)
+      // It's the same computer, so the same AIs work. Everything else starts empty.
+      const {ai} = JSON.parse(fs.readFileSync(path.join(home, 'factory.json'), 'utf8')); require('../bin/create.cjs').create(dir, {title: v.slice(0, 40), ai})
+    }
+    if ([...spaces.values()].some(s => s.dir === dir || fs.existsSync(s.dir) && fs.realpathSync(s.dir) === fs.realpathSync(dir))) no('That workspace is already here.')
+    const id = join(dir); if (!spaces.get(id).W) { spaces.delete(id); no('That workspace couldn’t be opened.') }
+    first.saveSettings(c => { c.workspaces = [...[c.workspaces || []].flat(), dir] }); return {id}
+  }
+  // Only takes it out of the dashboard. The folder stays as it is.
+  const drop = ({id}) => { const s = spaces.get(id) || no('That workspace is gone.'); if (s.dir === home) no('The dashboard was opened from this one, so it stays.'); first.saveSettings(c => { c.workspaces = [c.workspaces || []].flat().filter(d => path.resolve(home, d) !== s.dir) }); spaces.delete(id); s.W?.stop() }
+  const LOCAL = {addWorkspace: ['Add a workspace on the computer itself.', add], dropWorkspace: ['Remove a workspace on the computer itself.', drop], notesFolder: ['Choose the notes folder on the computer itself.']}
+  const me = crypto.randomUUID(), newCode = () => String(crypto.randomInt(1e6)).padStart(6, '0'), YEAR = 31536000
   // A device types the code once and stays signed in for a year, through restarts. Only fingerprints are kept, so the file can't be used to get in.
-  const file = path.join(path.resolve(root), 'devices.json'), print = id => crypto.createHash('sha256').update(id).digest('hex')
+  const file = path.join(home, 'devices.json'), print = id => crypto.createHash('sha256').update(id).digest('hex')
   let code = newCode(), devices = {}; try { devices = JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch {}
   const known = id => Date.now() - devices[print(id)] < YEAR * 1000
   const keep = d => { devices = Object.fromEntries(Object.entries(d).filter(([, at]) => Date.now() - at < YEAR * 1000)); fs.writeFileSync(file + '.new', JSON.stringify(devices, null, 1), {mode: 0o600}); fs.renameSync(file + '.new', file) }
@@ -358,18 +386,19 @@ async function start(root, {port = 4747, exact = false} = {}) {
   const send = (res, status, body, head = {}) => { res.writeHead(status, {...HEAD, 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...head}); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)) }
   const body = req => new Promise((ok, bad) => { let t = ''; req.setEncoding('utf8'); req.on('data', d => { t += d; if (t.length > 1e6) { bad(new Refused('That is too long.')); req.destroy() } }); req.on('end', () => { try { ok(t ? JSON.parse(t) : {}) } catch { bad(new Refused('That request can’t be read.')) } }) })
   // Changes happen one at a time, so two devices can't overwrite each other.
-  let line = Promise.resolve(); const turn = f => { const r = line.then(f); line = r.catch(() => {}); return r }
+  let line = Promise.resolve(); const turn = (W, f) => { const r = line.then(() => { W.enter(); return f() }); line = r.catch(() => {}); return r }
 
   async function handle(req, res) {
-    const u = new URL(req.url, 'http://x'), host = hostOf(req), p = u.pathname
+    const u = new URL(req.url, 'http://x'), host = hostOf(req), [, id, rest] = /^\/w\/([\da-f]{8})(\/.*)$/.exec(u.pathname) || [], p = rest || u.pathname, W = id ? spaces.get(id)?.W : first
     // Only plain addresses, this computer's own name and Tailscale names, which only Tailscale can point anywhere. A borrowed domain name pointed here is refused.
     if (!/^(localhost|\d+\.\d+\.\d+\.\d+|\[[\da-f:]+\]|[\w-]+\.[\w-]+\.ts\.net)$/.test(host) && ![os.hostname().toLowerCase(), os.hostname().toLowerCase() + '.local'].includes(host)) return send(res, 421, {error: 'Open the address shown in the terminal.'})
     if (req.method === 'GET') {
       if (p === '/hello') return send(res, 200, me, {'content-type': 'text/plain'})
-      if (p === '/size.js') return send(res, 200, `const NET=${JSON.stringify(Object.fromEntries(Object.entries(W.F.NAMES).map(([k, v]) => [k, [v, W.F.LIMITS[k]]])))};const len=${W.F.size};`, {'content-type': 'text/javascript; charset=utf-8'})
+      if (p === '/size.js') return send(res, 200, `const NET=${JSON.stringify(Object.fromEntries(Object.entries((W || first).F.NAMES).map(([k, v]) => [k, [v, (W || first).F.LIMITS[k]]])))};const len=${(W || first).F.size};`, {'content-type': 'text/javascript; charset=utf-8'})
       if (FILES[p]) { const [f, type] = FILES[p]; return send(res, 200, fs.readFileSync(path.join(__dirname, f)), {'content-type': type, ...(p === '/font.woff2' && {'cache-control': 'max-age=31536000'})}) }
       if (!allowed(req)) return send(res, 401, {error: 'Type the code shown in the terminal.'})
-      if (p === '/state') { const t = await turn(() => JSON.stringify(W.state())), tag = `"${crypto.createHash('sha1').update(t).digest('hex')}"`; // an open page reloads itself when the dashboard's own files change
+      if (!W) return send(res, 404, {error: 'This workspace isn’t in the dashboard. Open the main address to see the others.'})
+      if (p === '/state') { const t = await turn(W, () => JSON.stringify(full(W))), tag = `"${crypto.createHash('sha1').update(t).digest('hex')}"`; // an open page reloads itself when the dashboard's own files change
         const app = {'x-app': ['app.js', 'slides.js', 'app.css', 'index.html'].map(f => Math.round(fs.statSync(path.join(__dirname, f)).mtimeMs)).join('-')}
         return req.headers['if-none-match'] === tag ? send(res, 304, '', app) : send(res, 200, t, {etag: tag, ...app}) }
       const m = /^\/media\/([\w-]+)\/([\w-]+\.(\w+))$/.exec(p), f = m && W.at('media', m[1], m[2])
@@ -390,11 +419,12 @@ async function start(root, {port = 4747, exact = false} = {}) {
       const id = crypto.randomBytes(24).toString('base64url'); keep({...devices, [print(id)]: Date.now()}); return send(res, 200, {}, {'set-cookie': `${cookie}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${YEAR}`})
     }
     if (!allowed(req)) return send(res, 401, {error: 'Type the code shown in the terminal.'})
-    if (p === '/upload') return send(res, 200, {...await W.upload(req, u.searchParams), state: await turn(() => W.state())})
-    const f = Object.hasOwn(W.actions, p.slice(1)) && W.actions[p.slice(1)]; if (!f) return send(res, 404, {error: 'Nothing here.'})
-    // Which folder gets read is decided on this computer, not from a phone.
-    if (p === '/notesFolder' && !here(req)) return send(res, 403, {error: 'Choose the notes folder on the computer itself.'})
-    const b = await body(req); send(res, 200, await turn(async () => { const r = await f(b) || {}; return {...r, state: W.state()} }))
+    if (!W) return send(res, 404, {error: 'This workspace isn’t in the dashboard. Open the main address to see the others.'})
+    if (p === '/upload') { await turn(W, () => W.draft(u.searchParams.get('draft'))); return send(res, 200, {...await W.upload(req, u.searchParams), state: await turn(W, () => full(W))}) }
+    const a = p.slice(1), only = Object.hasOwn(LOCAL, a) && LOCAL[a], f = only?.[1] || Object.hasOwn(W.actions, a) && W.actions[a]; if (!f) return send(res, 404, {error: 'Nothing here.'})
+    // Which folders get read or made is decided on this computer, not from a phone.
+    if (only && !here(req)) return send(res, 403, {error: only[0]})
+    const b = await body(req); send(res, 200, await turn(W, async () => { const r = await f(b) || {}; W.enter(); return {...r, state: full(W)} }))
   }
   const server = http.createServer((req, res) => handle(req, res).catch(e => { if (res.headersSent) return res.destroy(); send(res, e instanceof Refused ? 400 : 500, {error: e instanceof Refused ? e.message : `Something went wrong: ${e.message}`}) }))
   server.requestTimeout = 0
@@ -411,8 +441,8 @@ async function start(root, {port = 4747, exact = false} = {}) {
   }
   // The code changes too, so a device that was signed out can't use the old one.
   net.signOut = () => { keep({}); code = newCode() }
-  const clock = setInterval(() => turn(() => W.tick()), 20000); clock.unref(); turn(() => W.tick())
-  net.stop = () => new Promise(ok => { clearInterval(clock); W.stop(); server.close(ok); server.closeAllConnections?.() })
+  const ticks = () => { for (const {W} of spaces.values()) if (W) turn(W, () => W.tick()).catch(() => {}) }, clock = setInterval(ticks, 20000); clock.unref(); ticks()
+  net.stop = () => new Promise(ok => { clearInterval(clock); for (const {W} of spaces.values()) W?.stop(); server.close(ok); server.closeAllConnections?.() })
   return net
 }
 module.exports = {start, workspace}

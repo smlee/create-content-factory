@@ -20,6 +20,17 @@ Views are totals for posts from that period. Platforms are never added together.
 
 Under each number is the period just before it: the last 7 days against the 7 before, or 28 against 28. In the picture, X gained 118 followers after gaining 110 the week before, and views went up 97%. Older posts have had longer to collect views, so a small rise can mean more than it looks. A follower comparison needs a count from close to the start of each period, so it begins two weeks after your first count. Until then the page shows what it has, or the date the comparison starts. The dashed line is the earlier period. Grok adds an X count each time it reads your numbers. For LinkedIn and Threads, choose **Update numbers**. A count that's out of date says when it was last updated.
 
+## More than one account
+
+Give each account its own workspace. In **Settings**, under **Workspaces**, type a name and choose **Add**. The new one is a folder beside your first. It opens with the same questions as your first setup: subjects, platforms, reader, first topic, posts you wrote and your notes folder. The first two are needed, and the rest can wait. Only your choice of AI carries over. To add a workspace you already have, type the full path to its folder.
+
+Then choose a workspace at the top of any page. Each has its own address, so you can keep two open side by side.
+
+- **Separate:** voice, stories, notes folder, subjects, X name, drafts, numbers, goal and schedule. A draft only ever uses its own workspace's files.
+- **Shared:** the dashboard's address, the code for your phone, and your AI plan. Reports and drafts from all workspaces run one at a time, so two reports set for 8:00 finish one after the other.
+
+Every schedule runs while the dashboard is open, whichever workspace you're looking at. **Remove** only takes a workspace out of the dashboard. Its folder stays. Workspaces can be added and removed on the computer itself, not from a phone.
+
 ## Report
 
 ![The Report page](images/report.png)
@@ -82,6 +93,7 @@ Choose, drag or paste files onto a draft. You can reorder them and describe each
 | X | 20 | 5 MB (GIFs 15 MB) | 512 MB, 20 minutes |
 | LinkedIn | 20 photos, or 1 video | 5 MB | 5 GB, 15 minutes |
 | Threads | 20 | 8 MB | 1 GB, 5 minutes |
+| Instagram | 20 | 8 MB | 300 MB, 15 minutes |
 
 The dashboard checks these before you post. Platforms change their limits, and some depend on your account.
 

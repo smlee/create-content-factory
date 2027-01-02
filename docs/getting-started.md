@@ -46,11 +46,12 @@ Setup asks a few questions. The first three are needed. Press Tab to skip the re
 |---|---|
 | Folder | Where your work is kept, as plain files. The suggested name is fine |
 | Subjects | Two to six things you post about. Every draft has to fit one |
-| Platforms | X, LinkedIn, Threads, or any mix |
+| Platforms | X, LinkedIn, Threads, Instagram, or any mix |
 | Reader | One line about who you write for, like "People about to go freelance" |
 | First topic | Something a person asked you lately |
 | Voice | A file with posts you wrote yourself, with `---` between them |
 | Your notes | A folder where it can look for true stories |
+| Every day | When it should look for trends and write your drafts, like 08:00. It runs while the dashboard is open and uses your AI plan. Leave it empty to start it yourself |
 
 ![Setup asking what you post about, with a preview of a first draft beside it](images/setup.png)
 

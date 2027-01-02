@@ -116,6 +116,9 @@ test('draft without a topic follows the plan, and a second one differs', () => {
   const r = auto(d, '2027-01-08'); assert.match(r.all, /type: List[\s\S]*PASSED/); assert.match(fs.readFileSync(d + '/daily/2027-01-08.md', 'utf8'), /Today's post type: List[\s\S]*Topic: The raise/)
   assert.match(auto(d, '2027-01-08').all, /type: Question[\s\S]*PASSED/)
 })
+test('a workspace without a start date still gets a planned draft', () => {
+  const d = two(OK, OK), f = d + '/factory.json'; for (const start of ['', undefined]) { fs.writeFileSync(f, JSON.stringify({...JSON.parse(fs.readFileSync(f)), goal: {start}})); assert.match(auto(d, '2027-01-08').all, /type: (Story|Tutorial|Trend)[\s\S]*PASSED/) }
+})
 test('a topic outside their subjects or not from their words is refused', () => {
   for (const bad of [OK.replace('SUBJECT: pricing', 'SUBJECT: Crypto'), OK.replace('I raised my rate in March', 'I doubled my rate in June')]) assert.match(auto(two(bad, bad), '2027-01-09').all, /No AI could finish "pick"/)
   const d = two(OK.replace(/pick:'.*?',research/, `pick:'QUESTION: What do you rank?',research`)); assert.match(auto(d, '2027-01-09').all, /Needs an answer first: What do you rank/); assert.doesNotMatch(calls(d), /draft/)

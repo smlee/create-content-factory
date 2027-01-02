@@ -40,7 +40,7 @@ A carousel is a set of slides people swipe through. In **Library**, choose **Dra
 It writes 6 to 12 slides and the short text above them, and both go through the same review. **Edit** changes the words on any slide. Save it whenever you like, before or after you approve it:
 
 - **LinkedIn:** save the PDF, then add it to your post as a document.
-- **X and Threads:** save the pictures and add them in order.
+- **X, Threads and Instagram:** save the pictures and add them in order.
 
 The slides use your subject's color. Add your name in Settings, under **Name on your carousels**. The dashboard draws the slides itself, so there's nothing to install, and it works from your phone.
 

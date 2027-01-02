@@ -38,7 +38,7 @@ test('another website cannot change anything', async t => {
 test('approve, edit, post and undo use the same files as the skill', async t => {
   const id = `${today}-x-aaa`, {post, read, state} = await open(t, {}, r => run(r, id, {topic: 'SUBJECT: Pricing\nTOPIC: The raise'}))
   assert.equal((await state()).drafts[0].subject, 'Pricing'); assert.match((await post('edit', {id, text: 'x'.repeat(281)})).undo, /-/); assert.match((await post('approve', {id})).error, /by 1/); await post('edit', {id, text: 'my words'}); assert.equal((await post('approve', {id})).state.drafts[0].status, 'ok')
-  assert.match((await post('posted', {id, url: 'https://www.linkedin.com/posts/x'})).error, /isn’t a X/)
+  assert.match((await post('posted', {id, url: 'https://www.linkedin.com/posts/x'})).error, /isn’t from X/)
   const r = await post('posted', {id, url: 'https://x.com/me/status/2134424406957171073?s=20'}); assert.equal(r.state.drafts[0].status, 'posted'); const e = JSON.parse(read('examples.jsonl')); assert.equal(e.ai, 'hello there'); assert.equal(e.final, 'my words')
   assert.equal((await post('undo', {id: r.undo})).state.drafts[0].status, 'ok'); assert.throws(() => read('examples.jsonl')); assert.equal((await post('undo', {id: r.undo})).status, 400)
   const no = await post('reject', {id, reason: 'Too stiff'}); assert.match(read('rejections.md'), /Too stiff/); assert.equal(no.state.drafts[0].status, 'rejected'); await post('undo', {id: no.undo}); assert.doesNotMatch(read('rejections.md'), /Too stiff/)
@@ -58,7 +58,7 @@ test('a failed job says why and can be cleared', async t => { const {post, idle}
 test('numbers go in by column name and come back with a comparison', async t => {
   const id = n => ((BigInt(Date.now() - n * 864e5 - 1288834974657)) << 22n).toString(), {post, read} = await open(t, {}, r => fs.writeFileSync(r + '/results.csv', 'post_url,platform,views,hours_since_post,notes,account,published_at\n' + [7, 6, 5, 4, 3].map(n => `https://x.com/me/status/${id(n)},x,100,24,"A, b",me,`).join('\n')))
   const r = await post('numbers', {url: `https://x.com/me/status/${id(1)}`, views: '1,250', replies: '3'}); assert.equal(r.state.posts[0].views, 1250); assert.equal(r.state.posts[0].times.n, 12.5); assert.match(read('results.csv'), /\nhttps:\/\/x\.com\/me\/status\/\d+,x,1250,24\.00,,me,2/)
-  assert.match((await post('numbers', {url: 'https://www.threads.com/@me/post/abc', views: '5'})).error, /when you posted/); assert.match((await post('numbers', {url: 'https://x.com/me/status/1', views: 'lots'})).error, /whole number/); assert.match((await post('numbers', {url: 'https://example.com/a', views: '1'})).error, /X, LinkedIn or Threads/)
+  assert.match((await post('numbers', {url: 'https://www.threads.com/@me/post/abc', views: '5'})).error, /when you posted/); assert.match((await post('numbers', {url: 'https://x.com/me/status/1', views: 'lots'})).error, /whole number/); assert.match((await post('numbers', {url: 'https://example.com/a', views: '1'})).error, /X, LinkedIn, Threads or Instagram/)
   assert.deepEqual((await post('followers', {counts: {x: '2,418', threads: ''}})).state.followers, {x: [[today, 2418]]})
   assert.deepEqual((await post('followers', {counts: {x: ''}, views: {threads: '7,561', x: ''}})).state.weeks, {threads: [[today, 7561]]}); assert.match((await post('followers', {counts: {}, views: {}})).error, /at least one count/)
 })
@@ -154,4 +154,49 @@ test('the PDF has one page a slide and an index that points at each part', () =>
 test('slide text keeps a quote mark with its word and splits what has no spaces', () => {
   const {lines} = require('./slides.js'), c = {measureText: t => ({width: [...t].length})}
   assert.deepEqual(lines(c, 'write what “done” means', 12), ['write what', '“done” means']); assert.deepEqual(lines(c, 'a\nabcdefghij', 4), ['a', 'abcd', 'efgh', 'ij']); assert.ok(lines(c, '今日は良い天気です', 4).every(l => [...l].length <= 4))
+})
+
+test('one dashboard holds several workspaces, and nothing crosses between them', async t => {
+  const id = `${today}-x-aaa`, {root, n, post, state, read, idle} = await open(t, {}, r => run(r, id)), box = path.dirname(root)
+  const one = await state(); assert.equal(one.workspaces.length, 1); assert.equal(one.workspaces[0].here, true)
+  const made = await post('addWorkspace', {name: 'Second Account!'}), dir = path.join(box, 'second-account'), to = `w/${made.id}/`, there = async () => (await fetch(`${n.local}/${to}state`)).json()
+  assert.equal(made.status, 200); assert.deepEqual(JSON.parse(read('factory.json')).workspaces, [dir]); assert.equal(JSON.parse(read('factory.json')).keepme, 1)
+  let s = await there(); assert.equal(s.title, 'Second Account!'); assert.deepEqual([s.drafts, s.subjects, s.samples, s.ai[0].name], [[], [], 0, 'one']); assert.equal(s.workspaces.find(w => w.here).id, made.id)
+  // Changes sent to both at once land in the right folder.
+  await Promise.all(Array.from({length: 6}, (_, i) => post(i % 2 ? to + 'story' : 'story', {text: i % 2 ? `second ${i}` : `first ${i}`})))
+  const other = fs.readFileSync(path.join(dir, 'stories.md'), 'utf8'); assert.doesNotMatch(read('stories.md'), /second/); assert.doesNotMatch(other, /first|raised my rate/); assert.equal(other.match(/second/g).length, 3)
+  await Promise.all([post('reject', {id, reason: 'Too stiff'}), post(to + 'account', {x: 'second_me'}), post(to + 'subject', {to: 'Baking'})]); assert.match(read('rejections.md'), /Too stiff/); assert.doesNotMatch(fs.readFileSync(path.join(dir, 'rejections.md'), 'utf8'), /Too stiff/); assert.equal((await state()).account, ''); assert.equal((await there()).account, 'second_me')
+  // A draft in the second is written from the second's own files, and waits for the first's.
+  for (const x of ['Alpha', 'Beta', 'Gamma']) await post(to + 'sample', {text: x}); await post('draft', {platform: 'x'}); s = (await post(to + 'draft', {platform: 'x'})).state; assert.equal(s.jobs[0].state, 'waiting')
+  const rest = async () => { for (let i = 0; i < 200 && (s = await there()).jobs.some(j => j.state !== 'failed'); i++) await new Promise(r => setTimeout(r, 50)) }
+  // The AI offers the first account's story here, and the second refuses it.
+  await idle(); await rest(); assert.match(s.jobs[0].message, /unusable answer/); await post(to + 'dismiss', {id: s.jobs[0].id})
+  const topic = (await post(to + 'topic', {title: 'Bread', note: 'I burned it'})).id; await post(to + 'draft', {platform: 'x', topic}); await rest(); assert.deepEqual(s.jobs, []); assert.equal(s.drafts.length, 1); assert.equal((await state()).drafts.filter(d => d.id === s.drafts[0].id).length, 0)
+  const voice = fs.readFileSync(path.join(dir, 'runs', s.drafts[0].id, 'inputs', 'voice.md'), 'utf8'); assert.match(voice, /Alpha/); assert.doesNotMatch(voice, /One is here/)
+  assert.equal((await fetch(`${n.local}/${to}`)).status, 200); assert.equal((await raw(n.port, {host: `192.168.1.5:${n.port}`}, `/${to}state`)).status, 401); assert.equal((await fetch(`${n.local}/w/00000000/state`)).status, 404); assert.equal((await post('w/00000000/story', {text: 'x'})).status, 404)
+  assert.match((await post('addWorkspace', {name: 'second account'})).error, /already exists/); assert.match((await post('addWorkspace', {name: dir})).error, /already here/); assert.match((await post('addWorkspace', {name: box})).error, /isn’t a Content Factory/); assert.match((await post('addWorkspace', {name: '../x'})).error, /full path/); assert.match((await post('dropWorkspace', {id: one.workspaces[0].id})).error, /stays/)
+  assert.equal((await post('dropWorkspace', {id: made.id})).state.workspaces.length, 1); assert.ok(fs.existsSync(dir + '/stories.md')); assert.deepEqual(JSON.parse(read('factory.json')).workspaces, []); assert.equal((await post('addWorkspace', {name: dir})).id, made.id)
+})
+test('only the computer itself adds a workspace, and a missing one does not stop the others', async t => {
+  const {root, n, state} = await open(t, {workspaces: ['../nowhere']}), s = await state(); assert.deepEqual(s.workspaces.map(w => w.gone), [false, true])
+  const {start} = require('./server.cjs'), here = process.cwd(), m = await start(root, {port: 0}); t.after(async () => { await m.stop(); process.chdir(here) }); const at = {host: `192.168.1.5:${m.port}`, 'x-content-factory': '1'}
+  raw.body = JSON.stringify({code: m.code}); const cookie = (await raw(m.port, at, '/code', 'POST')).cookie.split(';')[0]; raw.body = '{"name":"phone"}'
+  for (const a of ['addWorkspace', 'dropWorkspace', 'notesFolder']) assert.equal((await raw(m.port, {...at, cookie}, '/' + a, 'POST')).status, 403); raw.body = ''; assert.ok(!fs.existsSync(path.join(path.dirname(root), 'phone')))
+})
+test('a job in one workspace makes the others wait their turn', () => {
+  const box = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-turn-')), here = process.cwd(), shared = {wake: []}, ai = path.join(box, 'ai.cjs'); fs.writeFileSync(ai, 'setTimeout(() => {}, 60000)')
+  const W = ['a', 'b'].map(d => { const root = path.join(box, d); execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'create.cjs'), root]); const c = JSON.parse(fs.readFileSync(root + '/factory.json')); fs.writeFileSync(root + '/factory.json', JSON.stringify({...c, ai: {order: ['one'], custom: {one: [process.execPath, ai, '{prompt}']}}})); return workspace(root, shared) })
+  try { for (const w of W) { w.enter(); w.actions.report() } assert.deepEqual(W.map(w => { w.enter(); return w.state().jobs[0].state }), ['working', 'waiting']) } finally { for (const w of W) w.stop(); process.chdir(here) }
+})
+test('a workspace made in the dashboard is asked everything the terminal asks', () => {
+  const page = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), asked = page.slice(page.indexOf('const ASK = ['), page.indexOf('const step = ')), first = fs.readFileSync(path.join(__dirname, '..', 'bin', 'terminal.cjs'), 'utf8')
+  const all = [...first.matchAll(/case '(\w+)': (?:\{ )?h\('([^']+\?)'/g)].filter(m => m[1] !== 'dir').map(m => m[2]); assert.equal(all.length, 7)
+  assert.deepEqual([...asked.matchAll(/^ {2}\['[^']+', '([^']+)'/gm)].map(m => m[1]), all)
+})
+test('Instagram works like the other platforms, and each workspace offers what its own files support', async t => {
+  const id = `${today}-instagram-aaa`, {root, n, post, state} = await open(t, {platforms: ['threads', 'instagram']}, r => run(r, id)), s = await state()
+  assert.equal(s.drafts[0].platform, 'instagram'); await post('approve', {id}); assert.match((await post('posted', {id, url: 'https://www.threads.com/@me/post/abc'})).error, /isn’t from Instagram/)
+  assert.equal((await post('posted', {id, url: 'https://www.instagram.com/p/DAbCdEf/'})).status, 200); assert.equal((await post('numbers', {url: 'https://www.instagram.com/p/DAbCdEf/', draft: id, views: '120'})).status, 200); assert.equal((await state()).posts[0].platform, 'instagram')
+  const made = await post('addWorkspace', {name: 'older'}), f = path.join(path.dirname(root), 'older', 'skill', 'factory.cjs'); assert.match(await (await fetch(`${n.local}/w/${made.id}/size.js`)).text(), /"instagram":\["Instagram",2200\]/)
+  await post('dropWorkspace', {id: made.id}); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(", instagram: 'Instagram'", '')); const {start} = require('./server.cjs'), here = process.cwd(), m = await start(path.dirname(path.dirname(f)), {port: 0}); t.after(async () => { await m.stop(); process.chdir(here) }); assert.doesNotMatch(await (await fetch(`${m.local}/size.js`)).text(), /instagram/)
 })

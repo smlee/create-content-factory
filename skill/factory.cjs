@@ -7,7 +7,7 @@ const {spawnSync} = require('node:child_process')
 const SOURCES = require('./sources.cjs')
 
 const HERE = __dirname
-const NAMES = {x: 'X', linkedin: 'LinkedIn', threads: 'Threads'}, LIMITS = {x: 280, linkedin: 3000, threads: 500}
+const NAMES = {x: 'X', linkedin: 'LinkedIn', threads: 'Threads', instagram: 'Instagram'}, LIMITS = {x: 280, linkedin: 3000, threads: 500, instagram: 2200}
 const GOAL = {platform: 'x', followers: 100000, weeks: 8}
 const MINUTES = 15
 // Everything an AI needs is in the request, so it gets web search and no file access or commands where the tool allows it. Each uses its own sign-in and the person's own settings.
@@ -134,7 +134,8 @@ function progress() {
   return ['', `Your last ${last.length} ${last.length === 1 ? 'draft' : 'drafts'}: ${say(last)}.`, ...(before.length ? [`The ${before.length} before: ${say(before)}.`] : [])]
 }
 
-const planDay = (c, date) => Math.round((Date.parse(date) - Date.parse({...GOAL, ...c.goal}.start)) / 864e5) + 1
+// Without a start date the days still count up, so the kinds of post keep taking turns.
+const planDay = (c, date) => Math.round((Date.parse(date) - (Date.parse({...GOAL, ...c.goal}.start) || 0)) / 864e5) + 1
 // Which kind of post the plan calls for. Days without one get a true story.
 // Days the plan leaves open take turns: a tutorial, a trend and a true story, so posts don't all come from the person's own past.
 const OPEN = ['Tutorial', 'Trend', 'Story']
@@ -490,7 +491,7 @@ function voice(text, real) {
 }
 const draft = (...a) => { try { return write(...a) } finally { finished() } }
 function write(c, date, platform, topic, notes, second, carousel, kind) {
-  if (!NAMES[platform]) throw Error('Choose x, linkedin or threads.')
+  if (!NAMES[platform]) throw Error('Choose x, linkedin, threads or instagram.')
   const extra = {...(notes && {'notes.md': fs.readFileSync(notes, 'utf8')}), ...(carousel && {'format.md': read(path.join(HERE, 'carousel.md'))})}
   let dir, type
   if (topic?.trim()) dir = prepare(c, date, platform, {'topic.md': topic, ...extra})
@@ -562,7 +563,7 @@ const json = t => { try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexO
 const LEAST = 6, sure = n => n < 15 ? `An early look. ${n} posts are too few to show a pattern you can trust.` : n < 30 ? `${n} posts. Enough for a hint to test, not for a rule.` : `${n} posts. Enough to show a pattern, but not the reason for it.`
 // The AI labels the posts and points at what it saw. The counting, and whether the numbers agree with it, is done here.
 function review(c, date, platform) {
-  if (!NAMES[platform]) throw Error('Choose x, linkedin or threads.')
+  if (!NAMES[platform]) throw Error('Choose x, linkedin, threads or instagram.')
   const rows = standing(platform); if (rows.length < LEAST) return console.log(`A review needs at least ${LEAST} ${NAMES[platform]} posts with numbers from a day or more after posting.`)
   const cut = Math.max(120, Math.floor(11000 / rows.length) - 110), list = rows.map((p, i) => { const r = reach(p.platform, p.when, p.views); return `### ${i + 1}\n${p.views} views${p.h ? ` at ${Math.round(p.h)} hours` : ''}, ${p.times.toFixed(1)}× their typical post${r ? `, ${r.n.toFixed(1)}× their followers` : ''}${p.replies != null ? `, ${p.replies} replies` : ''}\n${p.text ? p.text.slice(0, cut) : `Note: ${p.notes.slice(0, cut) || 'none'}`}` }).join('\n\n')
   console.log('Comparing your posts. This can take a few minutes.')
@@ -614,7 +615,7 @@ const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { ret
 const part = (t, h) => (t.match(new RegExp(`^## ${h}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm'))?.[1] || '').trim()
 function drafts() {
   if (!fs.existsSync(at('runs'))) return []
-  return fs.readdirSync(at('runs')).filter(r => /^\d{4}-\d{2}-\d{2}-(x|linkedin|threads)-\w+$/.test(r)).map(id => {
+  return fs.readdirSync(at('runs')).filter(r => /^\d{4}-\d{2}-\d{2}-(x|linkedin|threads|instagram)-\w+$/.test(r)).map(id => {
     const get = (...f) => read(at('runs', id, ...f)).trim(), [, date, platform] = /^(.{10})-(\w+)-/.exec(id), topic = get('inputs', 'topic.md'), body = get('post.md'), judge = get('judge.md'), text = post(body), fit = get('fit.md'), carousel = !!get('inputs', 'format.md'), deck = carousel ? slides(body) : []
     const pid = Number(get('running')), line = k => topic.match(new RegExp(`^${k}: *(.+)$`, 'm'))?.[1].trim(), who = [...get('log.txt').matchAll(/^(draft|revise|judge) (\w+)$/gm)], by = k => who.filter(w => k.includes(w[1])).at(-1)?.[2] || ''
     const state = pid && alive(pid) ? 'RUNNING' : get('question.md') ? 'QUESTION' : /^SKIP\b/m.test(fit) ? 'SKIPPED' : !text || !judge ? 'UNFINISHED' : verdictOf(judge, text, platform) === 'PASSED' && carousel && slideFault(deck) ? 'FAILED' : verdictOf(judge, text, platform)
@@ -623,7 +624,7 @@ function drafts() {
 }
 
 function draftOf(id) {
-  const platform = /^\d{4}-\d{2}-\d{2}-(x|linkedin|threads)-\w+$/.exec(id || '')?.[1], dir = at('runs', id || '')
+  const platform = /^\d{4}-\d{2}-\d{2}-(x|linkedin|threads|instagram)-\w+$/.exec(id || '')?.[1], dir = at('runs', id || '')
   if (!platform || !post(read(path.join(dir, 'post.md')))) throw Error('No draft with that ID. It is at the end of each draft in daily/.')
   return {draft: id, platform, topic: read(path.join(dir, 'inputs', 'topic.md')).trim(), ai: post(read(path.join(dir, 'post.md')))}
 }
@@ -666,7 +667,7 @@ function main([cmd, ...args]) {
   if (cmd === 'notes') return findStories(config(), date)
   if (cmd === 'yes' || cmd === 'no') return config(), settle(args, cmd === 'yes')
   if (cmd === 'approve' || cmd === 'decline') return config(), decide(args, cmd === 'approve' ? 'x' : '-')
-  console.log('Commands:\n  today\n  morning   the report, then the drafts for today\n  report    the report alone\n  update    what changed since the report, and what to do next\n  watch    looks for new replies to your X posts\n  draft <x|linkedin|threads> ["<topic>"] [--notes file]    without a topic, writes the post the plan calls for today\n  draft <x|linkedin|threads> --type Tutorial    a type you choose, on a topic from the report\n  draft <x|linkedin|threads> "<topic>" --carousel    writes slides, and the dashboard makes the PDF\n  review <x|linkedin|threads>    what your stronger posts have in common\n  repurpose <file>    finds the posts inside a longer piece\n  profile <file>    scores your LinkedIn page, copied into a file\n  keep <draft ID> [file with what you posted] [--url link]\n  keep <x|linkedin|threads> <file with a post you wrote> [--url link]\n  reject <draft ID> "<reason>"\n  numbers    reads the public counts on your X posts\n  notes    looks for true stories in your notes folder\n  yes <numbers>\n  no <numbers>\n  learn\n  approve <numbers>\n  decline <numbers>\n  check <x|linkedin|threads> <file>'); if (cmd && cmd !== 'help') process.exitCode = 1
+  console.log('Commands:\n  today\n  morning   the report, then the drafts for today\n  report    the report alone\n  update    what changed since the report, and what to do next\n  watch    looks for new replies to your X posts\n  draft <x|linkedin|threads|instagram> ["<topic>"] [--notes file]    without a topic, writes the post the plan calls for today\n  draft <x|linkedin|threads|instagram> --type Tutorial    a type you choose, on a topic from the report\n  draft <x|linkedin|threads|instagram> "<topic>" --carousel    writes slides, and the dashboard makes the PDF\n  review <x|linkedin|threads>    what your stronger posts have in common\n  repurpose <file>    finds the posts inside a longer piece\n  profile <file>    scores your LinkedIn page, copied into a file\n  keep <draft ID> [file with what you posted] [--url link]\n  keep <x|linkedin|threads> <file with a post you wrote> [--url link]\n  reject <draft ID> "<reason>"\n  numbers    reads the public counts on your X posts\n  notes    looks for true stories in your notes folder\n  yes <numbers>\n  no <numbers>\n  learn\n  approve <numbers>\n  decline <numbers>\n  check <x|linkedin|threads> <file>'); if (cmd && cmd !== 'help') process.exitCode = 1
 }
 module.exports = {ROUTINE: 2, LEAST, reach, patterns, reviewed, scored, slides, slideFault, known, verdictOf, folder, noted, handle, voice, csv, standouts, size, post, compare, postedAt, drafts, examples, plan, planDay, samples, lessonLines, link, AI, NAMES, LIMITS, GOAL}
 if (require.main === module) (async () => main(process.argv.slice(2)))().catch(e => { console.error(e.message); process.exitCode = 1 })

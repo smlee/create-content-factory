@@ -2,7 +2,7 @@
 name: content-factory
 description: >-
   Run a daily social content routine from a local folder: morning research, today's
-  assignment, drafts for X, LinkedIn and Threads, independent review, replies and
+  assignment, drafts for X, LinkedIn, Threads and Instagram, independent review, replies and
   results. Use when someone asks what to post, wants a draft, a morning report, a
   follow-up to a post that did well, a review of their numbers, or help installing
   this or moving to it from another system.
@@ -24,7 +24,7 @@ The default goal is **100,000 followers on X in eight weeks**. It is a target to
 
 ## Files
 
-Everything lives in the workspace, the folder made by `npx create-content-factory`.
+Everything lives in the workspace, the folder made by `npx create-content-factory`. A person with several accounts has a workspace for each. The others are listed under `workspaces` in `factory.json`. Work in the one for the account they mean, ask if it isn't clear, and never use one account's stories, voice or numbers in another.
 
 | File | What it holds | Who writes it |
 |---|---|---|
@@ -99,7 +99,7 @@ node skill/factory.cjs approve 1 2
 - `draft x "The topic"` writes about something they choose. Either way, it checks platform fit, writes, has it criticized in a separate request, revises, then has it judged up to three times. The result and its verdict go in `daily/DATE.md`.
 - `numbers` reads the public counts on the person's X posts into `results.csv` and `followers.csv`. It needs Grok, because Grok can search X, and their name in `factory.json`: `"accounts": {"x": "name"}`. `morning` runs it first when both are there. Without Grok, they add numbers by hand.
 - `notes` looks for true stories in a folder of notes. See **Their notes** below.
-- `draft linkedin "The topic" --carousel` writes slides as well as the text above them, and reviews both. The dashboard draws the slides and saves them as a PDF for LinkedIn, or as pictures for X and Threads. It needs a topic with an order to it.
+- `draft linkedin "The topic" --carousel` writes slides as well as the text above them, and reviews both. The dashboard draws the slides and saves them as a PDF for LinkedIn, or as pictures for X, Threads and Instagram. It needs a topic with an order to it.
 - `review linkedin` compares their last 40 posts with each other. The AI labels each post's opening and kind, and points at what the stronger ones share. The script does the counting, and throws out a finding the numbers don't agree with. It needs six posts with numbers from a day or more after posting. Say how many posts there were, and never call it proof.
 - `repurpose talk.md` finds the posts inside a longer piece they wrote or said. Only words that are really in it are kept. In the dashboard, each becomes a topic.
 - `profile my-profile.txt` scores their LinkedIn page out of 100 from text they copied, and rewrites the headline and About section. Never open LinkedIn or sign in for them. A rewrite with a number that isn't on their page is thrown out.
@@ -156,7 +156,7 @@ To have these run by themselves, set times in the dashboard's settings, or in `f
 - [setup.md](setup.md): installing this for someone, or moving them from another system
 - [plan.md](plan.md): the stages, 30 daily assignments, and what to do when a post does well
 - [posts.md](posts.md): the type of post for each day, and how to write it
-- [platforms.md](platforms.md): what fits X, LinkedIn and Threads
+- [platforms.md](platforms.md): what fits X, LinkedIn, Threads and Instagram
 - [hooks.md](hooks.md): 21 ways to open a post, and how each goes wrong
 - [comments.md](comments.md): nine kinds of reply to other people
 - [carousel.md](carousel.md): how a carousel is built
